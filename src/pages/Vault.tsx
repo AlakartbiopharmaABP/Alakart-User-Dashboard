@@ -1,0 +1,1242 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  ArrowLeft,
+  BookOpenCheck,
+  CalendarDays,
+  ChevronDown,
+  ExternalLink,
+  FileCheck2,
+  FileImage,
+  Files,
+  FlaskConical,
+  FolderOpen,
+  Heart,
+  LockKeyhole,
+  Search,
+  ShieldCheck,
+  Star,
+  Syringe,
+  type LucideIcon,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import Navbar from "../components/Navbar";
+import { getCurrentUser } from "../services/homeService";
+import {
+  getBookingReports,
+  getLabReportUrl,
+  getPatientLabBookings,
+  type LabBooking,
+  type LabReport,
+} from "../services/Labs";
+import {
+  getVaultDocuments,
+  type VaultDocument,
+} from "../services/vaultService";
+import { supabase } from "../lib/supabase";
+
+const categories = [
+  { label: "All documents", value: "all", icon: Files },
+  { label: "Prescriptions", value: "prescription", icon: BookOpenCheck },
+  { label: "Lab reports", value: "lab_report", icon: FlaskConical },
+  { label: "Scans & imaging", value: "imaging", icon: FileImage },
+  { label: "Discharge summaries", value: "discharge_summary", icon: FileCheck2 },
+  { label: "Vaccination", value: "vaccination", icon: Syringe },
+  { label: "Other records", value: "other", icon: Activity },
+];
+
+const typeLabels: Record<string, string> = {
+  prescription: "Prescription",
+  lab_report: "Lab Report",
+  imaging: "Scan / Imaging",
+  discharge_summary: "Discharge Summary",
+  vaccination: "Vaccination",
+  insurance: "Insurance",
+  ayurvedic_record: "Ayurvedic Record",
+  receipt: "Receipt",
+  other: "Other Record",
+};
+
+function formatDate(date?: string | null) {
+  if (!date) return "Date not available";
+
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) return date;
+
+  return parsed.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatSize(size?: number | null) {
+  if (!size) return "";
+
+  if (size < 1024 * 1024) {
+    return `${Math.max(1, Math.round(size / 1024))} KB`;
+  }
+
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getDocumentIcon(type: string): LucideIcon {
+  switch (type) {
+    case "prescription":
+      return BookOpenCheck;
+    case "lab_report":
+      return FlaskConical;
+    case "imaging":
+      return FileImage;
+    case "vaccination":
+      return Syringe;
+    case "discharge_summary":
+      return FileCheck2;
+    case "insurance":
+      return Heart;
+    default:
+      return Files;
+  }
+}
+
+export default function Vault() {
+  const navigate = useNavigate();
+  const [documents, setDocuments] = useState<VaultDocument[]>([]);
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [labReports, setLabReports] = useState<LabReport[]>([]);
+  const [labBookings, setLabBookings] = useState<LabBooking[]>([]);
+  const [labNames, setLabNames] = useState<Record<string, string>>({});
+  const [labReportsLoading, setLabReportsLoading] = useState(true);
+  const [labReportsError, setLabReportsError] = useState("");
+  const [openingReportId, setOpeningReportId] = useState<string | null>(null);
+  const [reportActionError, setReportActionError] = useState("");
+
+  const loadDocuments = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await getVaultDocuments();
+      setDocuments(result);
+    } catch (err) {
+      console.error("Vault loading error:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load your medical documents."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadPatientLabReports = useCallback(async () => {
+    try {
+      const user = await getCurrentUser();
+      if (!user) {
+        setLabReports([]);
+        setLabBookings([]);
+        setLabNames({});
+        return;
+      }
+
+      const bookings = await getPatientLabBookings(user.id);
+      setLabBookings(bookings);
+      const bookingIds = bookings.map((booking) => booking.id);
+      const reports = await getBookingReports(bookingIds);
+      setLabReports(reports);
+
+      const labIds = [...new Set(bookings.map((booking) => booking.lab_id))];
+      if (!labIds.length) {
+        setLabNames({});
+        return;
+      }
+
+      const { data, error: labsError } = await supabase
+        .from("labs")
+        .select("id, lab_name")
+        .in("id", labIds);
+      if (labsError) throw labsError;
+
+      const names: Record<string, string> = {};
+      (data ?? []).forEach((lab: { id: string; lab_name: string }) => {
+        names[lab.id] = lab.lab_name;
+      });
+      setLabNames(names);
+    } catch (err) {
+      console.error("Vault lab report loading error:", err);
+      setLabReportsError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load your published lab reports.",
+      );
+    } finally {
+      setLabReportsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDocuments();
+  }, [loadDocuments]);
+
+  useEffect(() => {
+    void loadPatientLabReports();
+  }, [loadPatientLabReports]);
+
+  const filteredDocuments = useMemo(() => {
+    const term = search.trim().toLowerCase();
+
+    return documents.filter((doc) => {
+      const matchesCategory =
+        activeCategory === "all" ||
+        doc.document_type === activeCategory;
+      const matchesFavorite = !favoritesOnly || doc.is_favorite === true;
+
+      const searchableText = [
+        doc.title,
+        doc.description,
+        doc.document_type,
+        doc.doctor_name,
+        doc.hospital_name,
+        doc.file_name,
+        ...(doc.tags ?? []),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return matchesCategory && matchesFavorite &&
+        (!term || searchableText.includes(term));
+    });
+  }, [documents, activeCategory, search, favoritesOnly]).sort((a, b) => {
+    const dateA = Date.parse(a.created_at || a.document_date || "") || 0;
+    const dateB = Date.parse(b.created_at || b.document_date || "") || 0;
+    return sortOrder === "newest" ? dateB - dateA : dateA - dateB;
+  });
+
+  const favoriteCount = documents.filter((doc) => doc.is_favorite === true).length;
+  const categoryCount = new Set([
+    ...documents.map((doc) => doc.document_type).filter(Boolean),
+    ...(labReports.length ? ["lab_report"] : []),
+  ]).size;
+  const activeTab = activeCategory === "prescription" || activeCategory === "lab_report"
+    ? activeCategory
+    : "all";
+
+  const openDocument = (doc: VaultDocument) => {
+    const path = doc.file_path?.trim();
+
+    if (path && /^https?:\/\//i.test(path)) {
+      window.open(path, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    alert(
+      "This document does not have a direct URL. Configure its Supabase Storage bucket to open the file."
+    );
+  };
+
+  const labBookingById = useMemo(
+    () => new Map(labBookings.map((booking) => [booking.id, booking])),
+    [labBookings],
+  );
+  const visibleLabReports = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return labReports
+      .filter((report) => {
+        if (favoritesOnly) return false;
+        const booking = labBookingById.get(report.booking_id);
+        const labName = booking ? labNames[booking.lab_id] : "";
+        return !term || [
+          report.report_name,
+          report.report_reference,
+          report.report_status,
+          labName,
+        ].some((value) => value?.toLowerCase().includes(term));
+      })
+      .sort((a, b) => {
+        const dateA = Date.parse(a.published_at || "") || 0;
+        const dateB = Date.parse(b.published_at || "") || 0;
+        return sortOrder === "newest" ? dateB - dateA : dateA - dateB;
+      });
+  }, [labReports, labBookingById, labNames, search, favoritesOnly, sortOrder]);
+  const labReportPaths = useMemo(
+    () => new Set(labReports.map((report) => report.report_file_path).filter(Boolean)),
+    [labReports],
+  );
+  const visibleVaultDocuments = activeCategory === "lab_report"
+    ? filteredDocuments.filter((doc) => !doc.file_path || !labReportPaths.has(doc.file_path))
+    : filteredDocuments;
+
+  const openLabReport = async (report: LabReport) => {
+    try {
+      setOpeningReportId(report.id);
+      setReportActionError("");
+      const url = await getLabReportUrl(report.report_file_path);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setReportActionError(
+        err instanceof Error ? err.message : "Unable to open the lab report.",
+      );
+    } finally {
+      setOpeningReportId(null);
+    }
+  };
+
+  return (
+    <>
+      <Navbar />
+
+      <style>{`
+        .vault-page {
+          min-height: 100vh;
+          background: #f6f8f5;
+          color: #24352a;
+          font-family: Inter, Arial, sans-serif;
+        }
+
+        .vault-container {
+          width: min(1240px, calc(100% - 40px));
+          margin: 0 auto;
+          padding: 34px 0 60px;
+        }
+
+        .vault-hero {
+          position: relative;
+          overflow: hidden;
+          padding: 34px;
+          border-radius: 24px;
+          background: linear-gradient(120deg, var(--alakart-primary-green-hover), var(--alakart-primary-green));
+          color: white;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 24px;
+        }
+
+        .vault-eyebrow {
+          font-size: 12px;
+          font-weight: 800;
+          letter-spacing: 2px;
+          text-transform: uppercase;
+          color: #b9e5c6;
+        }
+
+        .vault-hero h1 {
+          margin: 12px 0;
+          font-size: clamp(28px, 4vw, 42px);
+          letter-spacing: -1.4px;
+        }
+
+        .vault-hero p {
+          max-width: 580px;
+          margin: 0;
+          color: #e0f0e5;
+          line-height: 1.7;
+          font-size: 15px;
+        }
+
+        .vault-hero-icon {
+          flex-shrink: 0;
+          width: 112px;
+          height: 112px;
+          border-radius: 30px;
+          background: rgba(255,255,255,.13);
+          display: grid;
+          place-items: center;
+          font-size: 54px;
+          border: 1px solid rgba(255,255,255,.2);
+        }
+
+        .vault-stats {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 16px;
+          margin: 24px 0 32px;
+        }
+
+        .vault-stat {
+          background: white;
+          border: 1px solid #e6ece5;
+          border-radius: 17px;
+          padding: 20px;
+          display: flex;
+          align-items: center;
+          gap: 14px;
+        }
+
+        .vault-stat-icon {
+          width: 46px;
+          height: 46px;
+          display: grid;
+          place-items: center;
+          border-radius: 14px;
+          background: #eaf5ed;
+          color: var(--alakart-primary-green);
+          font-size: 23px;
+          flex-shrink: 0;
+        }
+
+        .vault-stat strong {
+          display: block;
+          font-size: 25px;
+          line-height: 1.2;
+        }
+
+        .vault-stat span {
+          display: block;
+          color: #718075;
+          font-size: 12px;
+          margin-top: 5px;
+        }
+
+        .vault-section-heading {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 16px;
+          margin-bottom: 18px;
+        }
+
+        .vault-section-heading h2 {
+          margin: 0;
+          font-size: 23px;
+          letter-spacing: -.5px;
+        }
+
+        .vault-section-heading p {
+          margin: 6px 0 0;
+          color: #77837a;
+          font-size: 14px;
+        }
+
+        .vault-search {
+          width: min(340px, 100%);
+          border: 1px solid #dfe7df;
+          border-radius: 12px;
+          padding: 13px 15px;
+          outline: none;
+          background: white;
+          font-size: 14px;
+          box-sizing: border-box;
+        }
+
+        .vault-search:focus {
+          border-color: var(--alakart-primary-green);
+          box-shadow: 0 0 0 3px rgba(57,132,90,.1);
+        }
+
+        .vault-categories {
+          display: flex;
+          gap: 10px;
+          flex-wrap: wrap;
+          margin-bottom: 22px;
+        }
+
+        .vault-category {
+          border: 1px solid #e1e8e0;
+          background: white;
+          color: #526256;
+          border-radius: 12px;
+          padding: 11px 15px;
+          font-size: 13px;
+          font-weight: 650;
+          cursor: pointer;
+        }
+
+        .vault-category.active {
+          background: var(--alakart-primary-green);
+          border-color: var(--alakart-primary-green);
+          color: white;
+        }
+
+        .vault-results {
+          display: flex;
+          justify-content: space-between;
+          color: #748075;
+          font-size: 13px;
+          margin-bottom: 14px;
+        }
+
+        .vault-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 18px;
+        }
+
+        .vault-card {
+          background: white;
+          border: 1px solid #e5ebe4;
+          border-radius: 18px;
+          padding: 20px;
+          min-width: 0;
+          transition: transform .18s, box-shadow .18s;
+        }
+
+        .vault-card:hover {
+          transform: translateY(-3px);
+          box-shadow: 0 12px 28px rgba(25, 64, 39, .08);
+        }
+
+        .vault-card-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 12px;
+        }
+
+        .vault-file-icon {
+          width: 52px;
+          height: 52px;
+          border-radius: 15px;
+          background: #edf6ef;
+          color: var(--alakart-primary-green);
+          display: grid;
+          place-items: center;
+          font-size: 27px;
+          flex-shrink: 0;
+        }
+
+        .vault-type {
+          display: inline-block;
+          background: #eff6f0;
+          color: var(--alakart-primary-green);
+          border-radius: 7px;
+          padding: 6px 9px;
+          font-size: 11px;
+          font-weight: 750;
+        }
+
+        .vault-card h3 {
+          font-size: 17px;
+          line-height: 1.4;
+          margin: 18px 0 7px;
+          overflow-wrap: anywhere;
+        }
+
+        .vault-description {
+          color: #718075;
+          font-size: 13px;
+          line-height: 1.6;
+          margin: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .vault-meta {
+          border-top: 1px solid #edf0ec;
+          margin-top: 17px;
+          padding-top: 14px;
+          display: grid;
+          gap: 9px;
+          color: #647267;
+          font-size: 12px;
+        }
+
+        .vault-meta-row {
+          display: flex;
+          gap: 8px;
+          align-items: flex-start;
+          overflow-wrap: anywhere;
+        }
+
+        .vault-tags {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+          margin-top: 13px;
+        }
+
+        .vault-tag {
+          background: #f4f6f3;
+          border-radius: 6px;
+          padding: 5px 8px;
+          color: #667367;
+          font-size: 11px;
+        }
+
+        .vault-open {
+          width: 100%;
+          margin-top: 18px;
+          border: 1px solid #dce8de;
+          border-radius: 10px;
+          padding: 11px;
+          background: white;
+          color: var(--alakart-primary-green);
+          font-weight: 750;
+          cursor: pointer;
+        }
+
+        .vault-open:hover {
+          background: #eff7f0;
+        }
+
+        .vault-empty {
+          grid-column: 1 / -1;
+          padding: 50px 20px;
+          border: 1px dashed #d4dfd4;
+          border-radius: 18px;
+          text-align: center;
+          background: white;
+        }
+
+        .vault-empty-icon {
+          font-size: 42px;
+          margin-bottom: 12px;
+        }
+
+        .vault-empty h3 {
+          margin: 0 0 8px;
+        }
+
+        .vault-empty p {
+          color: #748075;
+          line-height: 1.6;
+          font-size: 14px;
+        }
+
+        .vault-retry {
+          border: 0;
+          border-radius: 9px;
+          background: var(--alakart-primary-green);
+          color: white;
+          padding: 11px 18px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .vault-notice {
+          background: #fff9e9;
+          border: 1px solid #f0e3b8;
+          color: #79652d;
+          padding: 14px 16px;
+          border-radius: 12px;
+          font-size: 13px;
+          line-height: 1.6;
+          margin-top: 24px;
+        }
+
+        @media (max-width: 950px) {
+          .vault-stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .vault-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+
+        @media (max-width: 600px) {
+          .vault-container {
+            width: calc(100% - 28px);
+            padding-top: 20px;
+          }
+
+          .vault-hero {
+            padding: 25px 20px;
+          }
+
+          .vault-hero-icon {
+            display: none;
+          }
+
+          .vault-stats {
+            gap: 10px;
+            margin: 16px 0 28px;
+          }
+
+          .vault-stat {
+            padding: 14px 11px;
+            gap: 9px;
+          }
+
+          .vault-stat-icon {
+            width: 36px;
+            height: 36px;
+            font-size: 18px;
+          }
+
+          .vault-stat strong {
+            font-size: 21px;
+          }
+
+          .vault-stat span {
+            font-size: 11px;
+          }
+
+          .vault-section-heading {
+            align-items: stretch;
+            flex-direction: column;
+          }
+
+          .vault-search {
+            width: 100%;
+          }
+
+          .vault-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .vault-category {
+            padding: 10px 12px;
+          }
+        }
+
+        .vault-page {
+          min-height: calc(100vh - 72px);
+          background: #f3f7f4;
+          color: #173a2b;
+          font-family: Inter, "Segoe UI", Arial, sans-serif;
+        }
+        .vault-container {
+          width: min(1280px, calc(100% - 48px));
+          padding: 30px 0 56px;
+        }
+        .vault-hero {
+          min-height: 200px;
+          padding: clamp(26px, 4vw, 46px);
+          border: 1px solid #dcebe1;
+          border-radius: 24px;
+          background:
+            radial-gradient(circle at 88% 18%, rgba(147, 203, 165, .24), transparent 25%),
+            linear-gradient(120deg, #f8fcf9 0%, #e8f4ec 100%);
+          color: #173a2b;
+        }
+        .vault-hero-content { max-width: 720px; position: relative; z-index: 1; }
+        .vault-back-link {
+          display: inline-flex; align-items: center; gap: 7px; margin-bottom: 20px;
+          padding: 0; background: transparent; color: #47705a; font-size: 13px;
+          font-weight: 700; cursor: pointer;
+        }
+        .vault-back-link:hover { color: var(--alakart-primary-green); }
+        .vault-eyebrow {
+          display: inline-flex; align-items: center; gap: 7px; color: var(--alakart-primary-green);
+          font-size: 11px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase;
+        }
+        .vault-hero h1 {
+          margin: 10px 0 8px; color: #123d2b;
+          font-size: clamp(31px, 4vw, 44px); letter-spacing: -1.4px;
+        }
+        .vault-hero p { max-width: 570px; margin: 0; color: #61796a; line-height: 1.65; font-size: 14px; }
+        .vault-hero-icon {
+          position: absolute; right: clamp(28px, 7vw, 94px); top: 50%; transform: translateY(-50%);
+          width: 116px; height: 116px; border: 1px solid #d0e6d7; border-radius: 34px;
+          background: rgba(255,255,255,.72); color: var(--alakart-primary-green); font-size: 0;
+          display: grid; place-items: center;
+        }
+        .vault-hero-icon svg { width: 56px; height: 56px; stroke-width: 1.5; }
+        .vault-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 20px 0 30px; }
+        .vault-stat {
+          min-height: 92px; padding: 18px 20px; border: 1px solid #e3ebe5; border-radius: 17px;
+          box-shadow: 0 4px 14px rgba(20, 70, 43, .035);
+        }
+        .vault-stat-icon { width: 48px; height: 48px; border-radius: 15px; }
+        .vault-stat-icon.total { color: var(--alakart-primary-green); background: #e8f5ed; }
+        .vault-stat-icon.favorites { color: #5884bd; background: #eaf2fc; }
+        .vault-stat-icon.categories { color: var(--alakart-primary-green); background: #e8f4f1; }
+        .vault-stat strong { color: #183c2c; font-size: 27px; }
+        .vault-stat span { color: #728078; font-size: 12px; }
+        .vault-records { margin-top: 6px; }
+        .vault-section-heading { margin: 0 0 18px; align-items: flex-end; }
+        .vault-section-heading h2 { color: #173a2b; font-size: 23px; }
+        .vault-section-heading p { color: #718078; }
+        .vault-tabs {
+          display: flex; gap: 8px; margin-bottom: 15px; padding: 6px;
+          border: 1px solid #e2ebe5; border-radius: 15px; background: #fff;
+          overflow-x: auto; scrollbar-width: thin;
+        }
+        .vault-category {
+          display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+          flex: 1 0 auto; border: 0; border-radius: 10px; padding: 12px 16px;
+          background: transparent; color: #65756b; font-size: 13px; font-weight: 700;
+          white-space: nowrap; transition: background .16s ease, color .16s ease;
+        }
+        .vault-category svg { width: 17px; height: 17px; }
+        .vault-category.active { background: var(--alakart-primary-green); color: #fff; box-shadow: 0 3px 8px rgba(14,112,71,.16); }
+        .vault-category:not(.active):hover { background: #f0f7f2; color: var(--alakart-primary-green); }
+        .vault-filter-row {
+          display: flex; align-items: center; gap: 10px; margin-bottom: 18px;
+          padding: 12px; border: 1px solid #e3ebe5; border-radius: 15px; background: #fff;
+        }
+        .vault-search-wrap {
+          display: flex; align-items: center; gap: 10px; flex: 1 1 300px; min-width: 160px;
+          padding: 0 12px; border: 1px solid #e1e9e3; border-radius: 10px; background: #fff; color: #849188;
+        }
+        .vault-search-wrap:focus-within { border-color: #71ad86; box-shadow: 0 0 0 3px rgba(57,132,90,.1); }
+        .vault-search-wrap svg { flex: 0 0 auto; width: 17px; }
+        .vault-search { width: 100%; padding: 11px 0; border: 0; outline: 0; box-shadow: none; font-size: 13px; }
+        .vault-search:focus { border: 0; box-shadow: none; }
+        .vault-select-wrap { position: relative; display: flex; align-items: center; min-width: 145px; }
+        .vault-select-wrap select {
+          width: 100%; appearance: none; border: 1px solid #e1e9e3; border-radius: 10px;
+          padding: 11px 33px 11px 12px; outline: 0; background: white; color: #42584a;
+          font: inherit; font-size: 12px; font-weight: 650;
+        }
+        .vault-select-wrap svg { position: absolute; right: 11px; pointer-events: none; color: #7d8d82; }
+        .vault-favorite-filter {
+          display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+          min-height: 42px; padding: 0 13px; border: 1px solid #e1e9e3; border-radius: 10px;
+          background: white; color: #617269; font-size: 12px; font-weight: 700; white-space: nowrap;
+          cursor: pointer;
+        }
+        .vault-favorite-filter.active { border-color: var(--alakart-primary-green-border); background: var(--alakart-primary-green-soft); color: var(--alakart-primary-green); }
+        .vault-favorite-filter svg { width: 16px; height: 16px; }
+        .vault-results { margin: 0 2px 12px; color: #78877e; font-size: 12px; }
+        .vault-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+        .vault-card {
+          display: flex; flex-direction: column; min-height: 272px; padding: 19px;
+          border: 1px solid #e2ebe5; border-radius: 17px;
+          box-shadow: 0 4px 14px rgba(20,70,43,.035);
+        }
+        .vault-card:hover { border-color: #d3e6d8; box-shadow: 0 12px 25px rgba(25,64,39,.075); }
+        .vault-file-icon { width: 48px; height: 48px; border-radius: 14px; background: #eaf5ee; color: var(--alakart-primary-green); }
+        .vault-file-icon svg { width: 23px; height: 23px; stroke-width: 1.8; }
+        .vault-card-top { align-items: center; }
+        .vault-card-top-right { display: flex; align-items: center; gap: 8px; }
+        .vault-type { border-radius: 20px; padding: 6px 10px; background: #eff7f1; color: var(--alakart-primary-green); }
+        .vault-favorite-mark { color: #d39a34; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; }
+        .vault-card h3 { margin: 16px 0 7px; color: #193d2d; font-size: 16px; }
+        .vault-description { color: #748178; font-size: 12px; }
+        .vault-meta { margin-top: 14px; padding-top: 12px; gap: 8px; color: #66776c; }
+        .vault-meta-row { align-items: center; font-size: 11px; }
+        .vault-meta-row svg { width: 14px; height: 14px; flex: 0 0 auto; color: #72907d; }
+        .vault-tags { margin-top: 12px; }
+        .vault-open { margin-top: auto; border-color: #d6e8db; padding: 10px; background: #f4faf6; color: var(--alakart-primary-green); font-size: 12px; }
+        .vault-open:hover { background: #eaf5ee; }
+        .vault-empty {
+          grid-column: 1 / -1; padding: clamp(36px, 6vw, 62px) 20px;
+          border: 1px dashed #cfe0d3; border-radius: 18px; background: #fff;
+          color: #183d2d;
+        }
+        .vault-empty-icon {
+          display: grid; width: 76px; height: 76px; margin: 0 auto 17px; place-items: center;
+          border-radius: 50%; background: #e8f5ed; color: var(--alakart-primary-green); font-size: 0;
+        }
+        .vault-empty-icon svg { width: 35px; height: 35px; stroke-width: 1.6; }
+        .vault-empty h3 { color: #173a2b; font-size: 19px; }
+        .vault-empty p { max-width: 440px; margin: 8px auto 0; color: #748178; }
+        .vault-retry { margin-top: 16px; }
+        .vault-security {
+          display: flex; align-items: flex-start; gap: 14px; margin-top: 28px;
+          padding: 20px; border: 1px solid #d9eae0; border-radius: 16px; background: #eef7f1;
+        }
+        .vault-security-icon { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border-radius: 13px; background: #dcefe3; color: var(--alakart-primary-green); }
+        .vault-security h3 { margin: 1px 0 5px; color: #1d5638; font-size: 14px; }
+        .vault-security p { margin: 0; color: #60786a; font-size: 12px; line-height: 1.6; }
+        .vault-disclaimer { margin: 22px 2px 0; color: #7a877f; font-size: 11px; line-height: 1.7; }
+        .vault-skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
+        .vault-skeleton {
+          min-height: 230px; border: 1px solid #e6ede8; border-radius: 17px;
+          background: linear-gradient(100deg,#fff 30%,#f0f5f1 50%,#fff 70%);
+          background-size: 220% 100%; animation: vault-shimmer 1.35s linear infinite;
+        }
+        .vault-report-status {
+          display: inline-flex; align-items: center; padding: 5px 9px;
+          border-radius: 20px; background: #eaf5ee; color: var(--alakart-primary-green);
+          font-size: 11px; font-weight: 750; text-transform: capitalize;
+        }
+        .vault-report-error {
+          grid-column: 1 / -1; padding: 14px; border-radius: 12px;
+          background: #fff4f1; color: #9c3d2c; font-size: 13px;
+        }
+        @keyframes vault-shimmer { to { background-position: -220% 0; } }
+        @media (max-width: 950px) {
+          .vault-grid, .vault-skeleton-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .vault-hero-icon { right: 38px; width: 94px; height: 94px; }
+        }
+        @media (max-width: 680px) {
+          .vault-container { width: calc(100% - 30px); padding-top: 18px; }
+          .vault-hero { min-height: auto; padding: 22px 19px; border-radius: 19px; }
+          .vault-back-link { margin-bottom: 14px; }
+          .vault-hero h1 { font-size: 30px; }
+          .vault-hero p { max-width: 100%; font-size: 13px; }
+          .vault-hero-icon { display: none; }
+          .vault-stats { gap: 9px; margin: 14px 0 24px; }
+          .vault-stat { min-height: 83px; padding: 12px 10px; gap: 8px; }
+          .vault-stat-icon { width: 35px; height: 35px; border-radius: 11px; }
+          .vault-stat-icon svg { width: 17px; height: 17px; }
+          .vault-stat strong { font-size: 21px; }
+          .vault-stat span { font-size: 10px; line-height: 1.3; }
+          .vault-section-heading { align-items: flex-start; }
+          .vault-section-heading h2 { font-size: 20px; }
+          .vault-tabs { gap: 5px; padding: 5px; }
+          .vault-category { padding: 10px 12px; font-size: 12px; }
+          .vault-filter-row { flex-wrap: wrap; gap: 8px; padding: 10px; }
+          .vault-search-wrap { flex-basis: 100%; }
+          .vault-select-wrap { flex: 1 1 120px; }
+          .vault-favorite-filter { flex: 1 1 auto; }
+          .vault-grid, .vault-skeleton-grid { grid-template-columns: 1fr; gap: 12px; }
+          .vault-card { min-height: 0; padding: 16px; }
+          .vault-open { margin-top: 16px; }
+          .vault-security { padding: 16px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .vault-card, .vault-category, .vault-skeleton { animation: none; transition: none; }
+        }
+      `}</style>
+
+      <main className="vault-page">
+        <div className="vault-container">
+          <section className="vault-hero">
+            <div className="vault-hero-content">
+              <button type="button" className="vault-back-link" onClick={() => navigate(-1)}>
+                <ArrowLeft size={16} /> Back
+              </button>
+              <div className="vault-eyebrow"><ShieldCheck size={15} /> HEALTH VAULT</div>
+              <h1>Health Vault</h1>
+              <p>
+                Securely store and access your health documents, anytime.
+              </p>
+            </div>
+            <div className="vault-hero-icon" aria-hidden="true">
+              <LockKeyhole />
+            </div>
+          </section>
+
+          <section className="vault-stats">
+            <div className="vault-stat">
+              <div className="vault-stat-icon total"><Files size={21} /></div>
+              <div>
+                <strong>{loading || labReportsLoading ? "—" : documents.length + labReports.length}</strong>
+                <span>Total documents</span>
+              </div>
+            </div>
+
+            <div className="vault-stat">
+              <div className="vault-stat-icon favorites"><Star size={20} /></div>
+              <div>
+                <strong>{loading ? "—" : favoriteCount}</strong>
+                <span>Favorites</span>
+              </div>
+            </div>
+
+            <div className="vault-stat">
+              <div className="vault-stat-icon categories"><FolderOpen size={20} /></div>
+              <div>
+                <strong>{loading || labReportsLoading ? "—" : categoryCount}</strong>
+                <span>Categories</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="vault-records">
+            <div className="vault-section-heading">
+              <div>
+                <h2>Your health records</h2>
+                <p>Keep your important health information together.</p>
+              </div>
+            </div>
+
+            <nav className="vault-tabs" aria-label="Document categories">
+              {categories.slice(0, 3).map((category) => {
+                const CategoryIcon = category.icon;
+                return (
+                <button
+                  type="button"
+                  key={category.value}
+                  className={`vault-category ${
+                    activeTab === category.value ? "active" : ""
+                  }`}
+                  onClick={() => setActiveCategory(category.value)}
+                  aria-current={activeTab === category.value ? "page" : undefined}
+                >
+                  <CategoryIcon />
+                  {category.value === "all" ? "Your Documents" : category.value === "prescription" ? "Hospital Reports" : "Lab Reports"}
+                </button>
+                );
+              })}
+            </nav>
+
+            <div className="vault-filter-row">
+              <label className="vault-search-wrap">
+                <Search size={17} aria-hidden="true" />
+                <input
+                  className="vault-search"
+                  type="search"
+                  placeholder="Search your documents"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  aria-label="Search medical documents"
+                />
+              </label>
+              <label className="vault-select-wrap">
+                <select
+                  value={activeCategory === "all" || activeCategory === "prescription" || activeCategory === "lab_report" ? "all" : activeCategory}
+                  onChange={(event) => setActiveCategory(event.target.value)}
+                  aria-label="Filter by document category"
+                >
+                  <option value="all">All categories</option>
+                  {categories.slice(3).map((category) => (
+                    <option key={category.value} value={category.value}>{category.label}</option>
+                  ))}
+                </select>
+                <ChevronDown size={15} />
+              </label>
+              <label className="vault-select-wrap">
+                <select
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value as "newest" | "oldest")}
+                  aria-label="Sort documents"
+                >
+                  <option value="newest">Latest first</option>
+                  <option value="oldest">Oldest first</option>
+                </select>
+                <ChevronDown size={15} />
+              </label>
+              <button
+                type="button"
+                className={`vault-favorite-filter${favoritesOnly ? " active" : ""}`}
+                aria-pressed={favoritesOnly}
+                onClick={() => setFavoritesOnly((value) => !value)}
+              >
+                <Star size={16} /> Favorites
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="vault-skeleton-grid" role="status" aria-label="Loading documents">
+                {[0, 1, 2].map((item) => <div className="vault-skeleton" key={item} />)}
+              </div>
+            ) : error ? (
+              <div className="vault-empty">
+                <div className="vault-empty-icon"><Activity /></div>
+                <h3>Unable to load documents</h3>
+                <p>{error}</p>
+                <button type="button" className="vault-retry" onClick={() => void loadDocuments()}>
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="vault-results">
+                  <span>
+                    {visibleVaultDocuments.length + (activeCategory === "lab_report" ? visibleLabReports.length : 0)} document(s) found
+                  </span>
+                  <span>{sortOrder === "newest" ? "Latest first" : "Oldest first"}</span>
+                </div>
+
+                <div className="vault-grid">
+                  {visibleVaultDocuments.map((doc) => {
+                    const DocumentIcon = getDocumentIcon(doc.document_type);
+                    const fileExtension = doc.file_name?.includes(".")
+                      ? doc.file_name.split(".").pop()?.toUpperCase()
+                      : "";
+                    const fileType = doc.mime_type || fileExtension;
+                    return (
+                    <article className="vault-card" key={doc.id}>
+                      <div className="vault-card-top">
+                        <div className="vault-file-icon">
+                          <DocumentIcon />
+                        </div>
+                        <div className="vault-card-top-right">
+                          {doc.is_favorite && <span className="vault-favorite-mark"><Star size={14} fill="currentColor" /> Favorite</span>}
+                          <span className="vault-type">
+                            {typeLabels[doc.document_type] ?? doc.document_type.replaceAll("_", " ")}
+                          </span>
+                        </div>
+                      </div>
+
+                      <h3>{doc.title}</h3>
+
+                      <p className="vault-description">
+                        {doc.description || ""}
+                      </p>
+
+                      <div className="vault-meta">
+                        <div className="vault-meta-row">
+                          <CalendarDays />
+                          <span>
+                            {formatDate(doc.document_date ?? doc.created_at)}
+                          </span>
+                        </div>
+
+                        {doc.doctor_name && (
+                          <div className="vault-meta-row">
+                            <Activity />
+                            <span>Dr. {doc.doctor_name}</span>
+                          </div>
+                        )}
+
+                        {doc.hospital_name && (
+                          <div className="vault-meta-row">
+                            <ShieldCheck />
+                            <span>{doc.hospital_name}</span>
+                          </div>
+                        )}
+
+                        {(doc.file_name || fileType || doc.file_size_bytes) && (
+                          <div className="vault-meta-row">
+                            <Files />
+                            <span>
+                              {[fileType, doc.file_size_bytes ? formatSize(doc.file_size_bytes) : ""].filter(Boolean).join(" · ") || doc.file_name}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {!!doc.tags?.length && (
+                        <div className="vault-tags">
+                          {doc.tags.map((tag, index) => (
+                            <span className="vault-tag" key={`${tag}-${index}`}>
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        className="vault-open"
+                        onClick={() => openDocument(doc)}
+                      >
+                        Open document
+                      </button>
+                    </article>
+                    );
+                  })}
+
+                  {visibleVaultDocuments.length === 0 && activeCategory !== "lab_report" && (
+                    <div className="vault-empty">
+                      <div className="vault-empty-icon"><FolderOpen /></div>
+                      <h3>
+                        {documents.length === 0
+                          ? "No documents found"
+                          : "No documents found"}
+                      </h3>
+                      <p>
+                        {documents.length === 0
+                          ? "Upload some health documents to see them here."
+                          : "Try a different search or category filter."}
+                      </p>
+
+                      {documents.length > 0 && (
+                        <button
+                          type="button"
+                          className="vault-retry"
+                          onClick={() => {
+                            setSearch("");
+                            setActiveCategory("all");
+                            setFavoritesOnly(false);
+                          }}
+                        >
+                          Clear filters
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {activeCategory === "lab_report" && (
+                  <div className="vault-grid">
+                    {labReportsLoading ? (
+                      <div className="vault-skeleton-grid" role="status" aria-label="Loading published lab reports">
+                        {[0, 1, 2].map((item) => <div className="vault-skeleton" key={item} />)}
+                      </div>
+                    ) : labReportsError ? (
+                      <div className="vault-report-error" role="alert">
+                        <p>Unable to load published lab reports: {labReportsError}</p>
+                        <button
+                          type="button"
+                          className="vault-retry"
+                          onClick={() => {
+                            setLabReportsLoading(true);
+                            setLabReportsError("");
+                            void loadPatientLabReports();
+                          }}
+                        >
+                          Try again
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        {visibleLabReports.map((report) => {
+                          const booking = labBookingById.get(report.booking_id);
+                          return (
+                            <article className="vault-card" key={`lab-report-${report.id}`}>
+                              <div className="vault-card-top">
+                                <div className="vault-file-icon"><FlaskConical /></div>
+                                <span className="vault-report-status">
+                                  {report.report_status.replaceAll("_", " ")}
+                                </span>
+                              </div>
+                              <h3>{report.report_name || report.report_reference}</h3>
+                              <p className="vault-description">{report.report_reference}</p>
+                              <div className="vault-meta">
+                                <div className="vault-meta-row">
+                                  <ShieldCheck />
+                                  <span>{booking ? labNames[booking.lab_id] || "Lab name not available" : "Lab name not available"}</span>
+                                </div>
+                                <div className="vault-meta-row">
+                                  <CalendarDays />
+                                  <span>Published {formatDate(report.published_at)}</span>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className="vault-open"
+                                disabled={!report.report_file_path || openingReportId === report.id}
+                                onClick={() => void openLabReport(report)}
+                              >
+                                <ExternalLink size={15} />
+                                {openingReportId === report.id ? "Opening report..." : "View report"}
+                              </button>
+                            </article>
+                          );
+                        })}
+
+                        {reportActionError && (
+                          <p className="vault-report-error" role="alert">{reportActionError}</p>
+                        )}
+
+                        {visibleVaultDocuments.length === 0 && visibleLabReports.length === 0 && (
+                          <div className="vault-empty">
+                            <div className="vault-empty-icon"><FolderOpen /></div>
+                            <h3>No lab reports found</h3>
+                            <p>
+                              {labReports.length === 0
+                                ? "Published reports linked to your lab bookings will appear here."
+                                : "No published lab reports match the current search or filters."}
+                            </p>
+                            {labReports.length > 0 && (
+                              <button
+                                type="button"
+                                className="vault-retry"
+                                onClick={() => {
+                                  setSearch("");
+                                  setFavoritesOnly(false);
+                                }}
+                              >
+                                Clear filters
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
+          <section className="vault-security">
+            <div className="vault-security-icon"><ShieldCheck size={22} /></div>
+            <div>
+              <h3>Safe & private access</h3>
+              <p>Your records are displayed from your signed-in account. File access continues to follow the existing storage permissions.</p>
+            </div>
+          </section>
+
+          <p className="vault-disclaimer">
+            Please consult a qualified doctor or healthcare professional before taking any further action. The information provided through this app is for general informational purposes only and is not a substitute for professional medical advice.
+          </p>
+        </div>
+      </main>
+    </>
+  );
+}

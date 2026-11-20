@@ -1,0 +1,190 @@
+import { supabase } from "../lib/supabase";
+
+import type {
+  UserProfile,
+  StorageBanner,
+  BenefitCategory,
+  MedicineReminder,
+  Notification,
+} from "../types/home";
+
+// ------------------------------------
+// Get Logged-in User
+// ------------------------------------
+export async function getCurrentUser() {
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
+
+  if (error) {
+    throw error;
+  }
+
+  return session?.user ?? null;
+}
+
+// ------------------------------------
+// Get User Profile
+// ------------------------------------
+export async function getUserProfile(
+  userId: string
+): Promise<UserProfile | null> {
+  const { data, error } = await supabase
+    .from("user_profiles")
+    .select("*")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
+
+  return data ?? null;
+}
+
+// ------------------------------------
+// Get Promotional Banners
+// ------------------------------------
+export async function getPromotionalBanners(): Promise<StorageBanner[]
+> {
+  const { data, error } = await supabase.storage
+    .from("banners")
+    .list("", {
+      limit: 100,
+      sortBy: { column: "name", order: "asc" },
+    });
+
+  if (error) {
+    console.error("Banner Storage fetch error:", error.message);
+    throw error;
+  }
+
+  const imageFiles = (data ?? []).filter(
+    (file) =>
+      file.name &&
+      /\.(png|jpe?g|webp|gif)$/i.test(file.name)
+  );
+
+  return imageFiles.map((file) => {
+    const { data: publicData } = supabase.storage
+      .from("banners")
+      .getPublicUrl(file.name);
+
+    return {
+      id: file.id ?? file.name,
+      title: file.name,
+      image_url: publicData.publicUrl,
+    };
+  });
+}
+
+// ------------------------------------
+// Get Benefit Categories
+// ------------------------------------
+export async function getBenefitCategories(): Promise<
+  BenefitCategory[]
+> {
+  const { data, error } = await supabase
+    .from("benefit_categories")
+    .select("*")
+    .eq("is_active", true)
+    .order("priority", {
+      ascending: false,
+    });
+
+  if (error) {
+    throw error;
+  }
+
+  return data ?? [];
+}
+
+// ------------------------------------
+// Get Medicine Reminders
+// ------------------------------------
+
+export async function getMedicineReminders(
+  userId: string
+): Promise<MedicineReminder[]> {
+  const { data, error } = await supabase
+    .from("medicine_reminders")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("is_active", true)
+    .order("time_hour", {
+      ascending: true,
+    })
+    .order("time_minute", {
+      ascending: true,
+    });
+
+  if (error) {
+    throw error;
+  }
+
+  return data ?? [];
+}
+
+export async function addMedicineReminder(
+  userId: string,
+  medicineName: string,
+  time: string,
+  frequency: "daily" | "weekly" | "custom"
+) {
+  const [timeHour, timeMinute] = time.split(":").map(Number);
+
+  const { data, error } = await supabase
+    .from("medicine_reminders")
+    .insert({
+      user_id: userId,
+      medicine_name: medicineName.trim(),
+      time_hour: timeHour,
+      time_minute: timeMinute,
+      frequency,
+      is_active: true,
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteMedicineReminder(
+  reminderId: string,
+  userId: string
+) {
+  const { error } = await supabase
+    .from("medicine_reminders")
+    .delete()
+    .eq("id", reminderId)
+    .eq("user_id", userId);
+
+  if (error) throw error;
+}
+
+
+
+// ------------------------------------
+// Get Notifications
+// ------------------------------------
+export async function getNotifications(
+  userId: string
+): Promise<Notification[]> {
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("*")
+    .or(
+      `user_id.eq.${userId},is_bulk.eq.true`
+    )
+    .order("created_at", {
+      ascending: false,
+    });
+
+  if (error) {
+    throw error;
+  }
+
+  return data ?? [];
+}
