@@ -1,9 +1,21 @@
 
 import { useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  HeartPulse,
+  LoaderCircle,
+  LockKeyhole,
+  Mail,
+  ShieldCheck,
+} from "lucide-react";
+import { LazyMotion, domAnimation, m, useReducedMotion } from "motion/react";
 import { loginWithEmail } from "../services/authService";
 import { supabase } from "../lib/supabase";
-import abpLogo from "../assets/abp-logo.png";
+import loginHealthcarePhoto from "../assets/login-healthcare-professional.webp";
+import brandLogo from "../assets/abap-logo-transparent.png";
 
 function getSafeRedirectPath(fromPath?: string) {
   if (
@@ -22,6 +34,7 @@ function getSafeRedirectPath(fromPath?: string) {
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
+  const shouldReduceMotion = useReducedMotion();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -95,22 +108,12 @@ export default function Login() {
   }
 
   return (
+    <LazyMotion features={domAnimation}>
     <div className="abp-login-page">
       <style>{`
-        * {
+        .abp-login-page,
+        .abp-login-page * {
           box-sizing: border-box;
-        }
-
-        html, body, #root {
-          width: 100%;
-          min-height: 100%;
-          margin: 0;
-          padding: 0;
-        }
-
-        body {
-          margin: 0;
-          font-family: Inter, Arial, Helvetica, sans-serif;
         }
 
         .abp-login-page {
@@ -131,36 +134,8 @@ export default function Login() {
   color: #173d29;
 }
 
-        .abp-language {
-          position: absolute;
-          top: 28px;
-          right: 5%;
-          height: 48px;
-          min-width: 150px;
-          padding: 0 17px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 10px;
-          border: 1px solid #dce8df;
-          border-radius: 30px;
-          background: rgba(255,255,255,.94);
-          box-shadow: 0 3px 12px rgba(30,70,45,.10);
-          color: #183d29;
-          font-size: 14px;
-          font-weight: 700;
-        }
-
-        .abp-language select {
-          border: none;
-          outline: none;
-          background: transparent;
-          color: inherit;
-          font: inherit;
-          cursor: pointer;
-        }
-
         .abp-brand {
+          position: relative;
           width: 100%;
           display: flex;
           flex-direction: column;
@@ -168,6 +143,35 @@ export default function Login() {
           margin: 0;
           text-align: center;
         }
+
+        .abp-back-button {
+          position: absolute;
+          top: 20px;
+          left: 0;
+          width: 48px;
+          height: 48px;
+          display: grid;
+          place-items: center;
+          transform: translateY(-50%);
+          border: 1px solid #e1ebe4;
+          border-radius: 17px;
+          background: #fff;
+          color: #173d2b;
+          box-shadow: 0 2px 6px rgb(22 57 39 / 8%);
+          cursor: pointer;
+          transition: box-shadow 160ms ease, transform 160ms ease;
+        }
+
+        .abp-back-button:hover {
+          transform: translateY(calc(-50% - 1px));
+          box-shadow: 0 5px 14px rgb(22 57 39 / 12%);
+        }
+
+        .abp-back-button:focus-visible {
+          outline: 3px solid rgba(22, 128, 68, .35);
+          outline-offset: 3px;
+        }
+
           .abp-logo-container {
   width: 240px;
   height: 120px;
@@ -492,6 +496,14 @@ export default function Login() {
         }
 
         @media (max-width: 380px) {
+          .abp-back-button {
+            top: 18px;
+            left: -16px;
+            width: 36px;
+            height: 36px;
+            border-radius: 14px;
+          }
+
           .abp-login-card {
             padding-left: 18px;
             padding-right: 18px;
@@ -501,164 +513,649 @@ export default function Login() {
             font-size: 10px;
           }
         }
+
+        .abp-login-page {
+          --login-green: #1b6844;
+          --login-green-dark: #15583a;
+          --login-ink: #183d2e;
+          --login-muted: #687970;
+          --login-border: #e2ebe5;
+          min-height: 100vh;
+          min-height: 100dvh;
+          height: auto;
+          overflow-x: hidden;
+          overflow-y: auto;
+          padding: 24px;
+          display: block;
+          background: #f3f7f4;
+          color: var(--login-ink);
+          font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+
+        .abp-login-layout {
+          width: min(1440px, 100%);
+          min-height: calc(100vh - 48px);
+          min-height: calc(100dvh - 48px);
+          margin: 0 auto;
+          display: grid;
+          grid-template-columns: minmax(0, 1.08fr) minmax(400px, .92fr);
+          overflow: hidden;
+          border: 1px solid rgba(226, 235, 229, .8);
+          border-radius: 30px;
+          background: #fff;
+          box-shadow: 0 24px 80px rgba(34, 79, 49, .09);
+        }
+
+        .abp-brand {
+          position: relative;
+          isolation: isolate;
+          min-height: 680px;
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          justify-content: space-between;
+          padding: clamp(36px, 5vw, 68px);
+          overflow: hidden;
+          text-align: left;
+          background: #174e36;
+        }
+
+        .abp-visual-image {
+          position: absolute;
+          z-index: -2;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: 80% center;
+        }
+
+        .abp-brand::before {
+          position: absolute;
+          z-index: -1;
+          inset: 0;
+          background:
+            linear-gradient(180deg, rgba(10, 48, 31, .08) 0%, rgba(12, 57, 37, .22) 48%, rgba(9, 47, 31, .72) 100%),
+            linear-gradient(90deg, rgba(20, 91, 57, .68), rgba(20, 91, 57, .28) 52%, rgba(20, 91, 57, .02) 100%);
+          content: "";
+        }
+
+        .abp-visual-content {
+          position: relative;
+          z-index: 1;
+          min-height: 100%;
+          display: flex;
+          flex: 1;
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .abp-visual-brand {
+          display: inline-flex;
+          align-items: center;
+          gap: 12px;
+          padding: 9px 16px 9px 10px;
+          border: 1px solid rgba(255,255,255,.62);
+          border-radius: 17px;
+          background: rgba(255,255,255,.94);
+          box-shadow: 0 8px 24px rgba(10, 42, 27, .12);
+          color: #173d2d;
+        }
+
+        .abp-visual-brand img {
+          width: 58px;
+          height: 36px;
+          object-fit: contain;
+        }
+
+        .abp-visual-brand-copy {
+          display: grid;
+          gap: 2px;
+        }
+
+        .abp-visual-brand-copy strong {
+          font-size: 16px;
+          line-height: 1.1;
+          letter-spacing: -.02em;
+        }
+
+        .abp-visual-brand-copy span {
+          color: #66776c;
+          font-size: 9px;
+          font-weight: 750;
+          letter-spacing: .12em;
+          text-transform: uppercase;
+        }
+
+        .abp-visual-copy {
+          max-width: 540px;
+          margin: auto 0;
+          padding: 72px 0 60px;
+          color: #fff;
+          animation: abp-login-enter .6s ease both;
+        }
+
+        .abp-visual-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 20px;
+          color: rgba(255,255,255,.9);
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: .16em;
+          text-transform: uppercase;
+        }
+
+        .abp-visual-eyebrow svg { color: #b6e2c2; }
+
+        .abp-visual-copy h1 {
+          max-width: 540px;
+          margin: 0;
+          font-size: clamp(40px, 5vw, 66px);
+          font-weight: 650;
+          letter-spacing: -.055em;
+          line-height: 1.04;
+        }
+
+        .abp-visual-copy p {
+          max-width: 400px;
+          margin: 20px 0 0;
+          color: rgba(255,255,255,.85);
+          font-size: clamp(15px, 1.5vw, 18px);
+          line-height: 1.7;
+        }
+
+        .abp-visual-note {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          color: rgba(255,255,255,.88);
+          font-size: 13px;
+          font-weight: 600;
+        }
+
+        .abp-visual-note-icon {
+          width: 38px;
+          height: 38px;
+          display: grid;
+          flex: 0 0 auto;
+          place-items: center;
+          border: 1px solid rgba(255,255,255,.28);
+          border-radius: 12px;
+          background: rgba(255,255,255,.12);
+          color: #d3efda;
+        }
+
+        .abp-login-panel {
+          position: relative;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 88px clamp(36px, 5vw, 72px) 42px;
+          background:
+            radial-gradient(circle at 100% 0, rgba(235, 245, 237, .78), transparent 230px),
+            #fff;
+        }
+
+        .abp-back-button {
+          top: 28px;
+          left: clamp(30px, 5vw, 64px);
+          width: auto;
+          height: 42px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          padding: 0 13px;
+          transform: none;
+          border: 1px solid var(--login-border);
+          border-radius: 13px;
+          background: #fff;
+          color: #4a6656;
+          font-size: 12px;
+          font-weight: 700;
+          box-shadow: 0 4px 12px rgba(34, 79, 49, .04);
+        }
+
+        .abp-back-button:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 7px 16px rgba(34, 79, 49, .1);
+        }
+
+        .abp-login-card {
+          width: min(100%, 430px);
+          max-width: none;
+          padding: 0;
+          border-radius: 0;
+          background: transparent;
+          box-shadow: none;
+          animation: abp-login-enter .55s .08s ease both;
+        }
+
+        .abp-login-kicker {
+          margin-bottom: 12px;
+          color: var(--login-green);
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: .14em;
+          text-transform: uppercase;
+        }
+
+        .abp-login-heading {
+          text-align: left;
+          color: #183d2e;
+          font-size: clamp(30px, 3vw, 38px);
+          font-weight: 720;
+          letter-spacing: -.045em;
+          line-height: 1.12;
+        }
+
+        .abp-login-subtitle {
+          margin: 10px 0 30px;
+          text-align: left;
+          color: var(--login-muted);
+          font-size: 14px;
+          line-height: 1.6;
+        }
+
+        .abp-field-label {
+          margin: 18px 0 8px;
+          color: #344f40;
+          font-size: 12px;
+          font-weight: 750;
+        }
+
+        .abp-input-wrap {
+          height: 54px;
+          gap: 11px;
+          padding: 0 15px;
+          border: 1px solid #dfe9e2;
+          border-radius: 14px;
+          background: #fff;
+          transition: border-color .18s ease, box-shadow .18s ease;
+        }
+
+        .abp-input-wrap:focus-within {
+          border-color: #6ea983;
+          box-shadow: 0 0 0 4px rgba(27, 104, 68, .09);
+        }
+
+        .abp-input-icon {
+          width: 19px;
+          height: 19px;
+          color: #789183;
+          stroke-width: 1.8;
+        }
+
+        .abp-input {
+          color: #183d2e;
+          font-family: inherit;
+          font-size: 14px;
+        }
+
+        .abp-input::placeholder { color: #9aa9a0; }
+
+        .abp-eye-button {
+          padding: 5px;
+          color: #70877a;
+        }
+
+        .abp-eye-button:hover { color: var(--login-green); }
+
+        .abp-forgot-row { margin-top: 12px; }
+
+        .abp-forgot {
+          padding: 4px 0;
+          color: var(--login-green);
+          font-size: 12px;
+          font-weight: 750;
+        }
+
+        .abp-forgot:hover { color: var(--login-green-dark); text-decoration: underline; }
+
+        .abp-message {
+          margin-top: 15px;
+          border: 1px solid transparent;
+          border-radius: 12px;
+          font-size: 13px;
+        }
+
+        .abp-error {
+          border-color: #f2d5d4;
+          background: #fff5f4;
+          color: #a62e2a;
+        }
+
+        .abp-success {
+          border-color: #d4e9d8;
+          background: #f0f8f1;
+          color: var(--login-green);
+        }
+
+        .abp-signin {
+          height: 54px;
+          margin-top: 22px;
+          border-radius: 14px;
+          background: var(--login-green);
+          box-shadow: 0 9px 20px rgba(27, 104, 68, .16);
+          font-family: inherit;
+          font-size: 14px;
+          transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+        }
+
+        .abp-signin:hover:not(:disabled) {
+          transform: translateY(-2px);
+          background: var(--login-green-dark);
+          box-shadow: 0 13px 24px rgba(27, 104, 68, .22);
+        }
+
+        .abp-signin:focus-visible,
+        .abp-eye-button:focus-visible,
+        .abp-forgot:focus-visible,
+        .abp-create-account:focus-visible,
+        .abp-back-button:focus-visible {
+          outline: 3px solid rgba(27, 104, 68, .24);
+          outline-offset: 3px;
+        }
+
+        .abp-or { display: none; }
+
+        .abp-create-account {
+          width: auto;
+          height: auto;
+          display: inline;
+          padding: 0;
+          border: 0;
+          background: transparent;
+          color: var(--login-green);
+          font-size: 13px;
+          font-weight: 750;
+          text-decoration: none;
+        }
+
+        .abp-create-account:hover {
+          background: transparent;
+          color: var(--login-green-dark);
+          text-decoration: underline;
+        }
+
+        .abp-signup-prompt {
+          margin: 22px 0 0;
+          color: var(--login-muted);
+          font-size: 13px;
+          text-align: center;
+        }
+
+        .abp-bottom {
+          width: min(100%, 430px);
+          margin-top: 36px;
+        }
+
+        .abp-copyright {
+          color: #89978e;
+          font-size: 11px;
+        }
+
+        .abp-badges { display: none; }
+
+        .abp-loading-icon { animation: abp-login-spin .9s linear infinite; }
+
+        @keyframes abp-login-enter {
+          from { opacity: 0; transform: translateY(12px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes abp-login-spin { to { transform: rotate(360deg); } }
+
+        @media (max-width: 1024px) and (min-width: 761px) {
+          .abp-login-page { padding: 16px; }
+          .abp-login-layout {
+            min-height: calc(100dvh - 32px);
+            grid-template-columns: minmax(0, .85fr) minmax(380px, 1.15fr);
+          }
+          .abp-brand { min-height: 650px; padding: 34px; }
+          .abp-login-panel { padding-right: 38px; padding-left: 38px; }
+          .abp-back-button { left: 38px; }
+        }
+
+        @media (max-width: 760px) {
+          .abp-login-page { padding: 0; }
+          .abp-login-layout {
+            width: 100%;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: visible;
+            border: 0;
+            border-radius: 0;
+            box-shadow: none;
+          }
+          .abp-brand {
+            min-height: 260px;
+            flex: 0 0 auto;
+            padding: 24px 26px 26px;
+            border-radius: 0 0 26px 26px;
+          }
+          .abp-visual-image { object-position: center top; }
+          .abp-visual-content { min-height: 210px; }
+          .abp-visual-copy { margin: auto 0 0; padding: 25px 0 0; }
+          .abp-visual-copy h1 { font-size: clamp(30px, 8vw, 42px); }
+          .abp-visual-copy p { margin-top: 10px; font-size: 14px; }
+          .abp-visual-eyebrow { margin-bottom: 11px; font-size: 9px; }
+          .abp-visual-note { display: none; }
+          .abp-login-panel {
+            min-height: 520px;
+            flex: 1 0 auto;
+            padding: 76px 26px 30px;
+          }
+          .abp-back-button { top: 20px; left: 26px; }
+          .abp-login-card { width: min(100%, 430px); }
+          .abp-bottom { margin-top: 28px; }
+        }
+
+        @media (max-width: 480px) {
+          .abp-brand { min-height: 236px; padding: 20px 21px 23px; }
+          .abp-visual-content { min-height: 193px; }
+          .abp-visual-brand { gap: 9px; padding: 7px 12px 7px 8px; border-radius: 14px; }
+          .abp-visual-brand img { width: 48px; height: 31px; }
+          .abp-visual-brand-copy strong { font-size: 14px; }
+          .abp-visual-copy { padding-top: 20px; }
+          .abp-visual-copy h1 { font-size: 31px; }
+          .abp-visual-copy p { max-width: 300px; font-size: 13px; }
+          .abp-login-panel { min-height: 510px; padding: 68px 22px 26px; }
+          .abp-back-button { top: 18px; left: 22px; height: 38px; }
+          .abp-login-subtitle { margin-bottom: 24px; }
+          .abp-bottom { margin-top: 24px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .abp-login-page *,
+          .abp-login-page *::before,
+          .abp-login-page *::after {
+            animation-duration: .01ms !important;
+            animation-iteration-count: 1 !important;
+            scroll-behavior: auto !important;
+            transition-duration: .01ms !important;
+          }
+        }
       `}</style>
 
-      <div className="abp-language">
-        <span>文A</span>
-        <select aria-label="Language" defaultValue="English">
-          <option>English</option>
-        </select>
-        <span>⌄</span>
-      </div>
-
-      <header className="abp-brand">
-        <div className="abp-logo-container">
-        <img
-          src={abpLogo}
-          alt="Alakart Bio Pharma"
-          className="abp-logo"
-        />
-        </div>
-
-        <div className="abp-tagline">
-          <span className="abp-tagline-line" />
-          <span>Ancient Wisdom with Modern Care</span>
-          <span className="abp-tagline-line" />
-        </div>
-      </header>
-
-      <main className="abp-login-card">
-        <h1 className="abp-login-heading">Welcome Back</h1>
-        <p className="abp-login-subtitle">
-          Sign in to your account
-        </p>
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleLogin();
-          }}
+      <div className="abp-login-layout">
+        <m.section
+          className="abp-brand"
+          aria-labelledby="abp-visual-heading"
+          initial={shouldReduceMotion ? false : { opacity: 0, x: -18 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.55, ease: "easeOut" }}
         >
-          <label className="abp-field-label" htmlFor="abp-email">
-            Email Address
-          </label>
-
-          <div className="abp-input-wrap">
-            <svg className="abp-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <path d="m3 7 9 7 9-7" />
-            </svg>
-
-            <input
-              id="abp-email"
-              className="abp-input"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              disabled={loginLoading}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="Enter your email"
-            />
-          </div>
-
-          <label className="abp-field-label" htmlFor="abp-password">
-            Password
-          </label>
-
-          <div className="abp-input-wrap">
-            <svg className="abp-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="4" y="10" width="16" height="11" rx="2" />
-              <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-            </svg>
-
-            <input
-              id="abp-password"
-              className="abp-input"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              required
-              value={password}
-              disabled={loginLoading}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Enter your password"
-            />
-
-            <button
-              type="button"
-              className="abp-eye-button"
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-            >
-              {showPassword ? "Hide" : (
-                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-              )}
-            </button>
-          </div>
-
-          <div className="abp-forgot-row">
-            <button
-              type="button"
-              className="abp-forgot"
-              onClick={() => void handleForgotPassword()}
-              disabled={resetLoading}
-            >
-              {resetLoading ? "Sending..." : "Forgot Password?"}
-            </button>
-          </div>
-
-          {loginError && (
-            <div className="abp-message abp-error" role="alert">
-              {loginError}
+          <img
+            className="abp-visual-image"
+            src={loginHealthcarePhoto}
+            alt=""
+            aria-hidden="true"
+            fetchPriority="high"
+            decoding="async"
+          />
+          <div className="abp-visual-content">
+            <div className="abp-visual-brand">
+              <img src={brandLogo} alt="" aria-hidden="true" />
+              <span className="abp-visual-brand-copy">
+                <strong>Alakart</strong>
+                <span>Healthcare & Wellness</span>
+              </span>
             </div>
-          )}
-
-          {successMessage && (
-            <div className="abp-message abp-success" role="status">
-              {successMessage}
+            <div className="abp-visual-copy">
+              <span className="abp-visual-eyebrow">
+                <HeartPulse size={15} aria-hidden="true" />
+                Care and wellness, connected
+              </span>
+              <h1 id="abp-visual-heading">Welcome to Alakart</h1>
+              <p>Your health and wellness journey starts here.</p>
             </div>
-          )}
+            <div className="abp-visual-note">
+              <span className="abp-visual-note-icon">
+                <ShieldCheck size={19} aria-hidden="true" />
+              </span>
+              One connected experience for your health and wellness
+            </div>
+          </div>
+        </m.section>
 
+        <section className="abp-login-panel" aria-label="Sign in to Alakart">
           <button
-            className="abp-signin"
-            type="submit"
-            disabled={loginLoading}
+            className="abp-back-button"
+            type="button"
+            aria-label="Go back"
+            onClick={() => navigate(-1)}
           >
-            {loginLoading ? "Signing In..." : "Sign In  →"}
+            <ArrowLeft size={17} strokeWidth={2.2} aria-hidden="true" />
+            <span>Back</span>
           </button>
-        </form>
 
-        <div className="abp-or">OR</div>
+          <m.main
+            className="abp-login-card"
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.08, ease: "easeOut" }}
+          >
+            <p className="abp-login-kicker">Welcome to your account</p>
+            <h2 className="abp-login-heading">Welcome Back</h2>
+            <p className="abp-login-subtitle">
+              Sign in to continue your Alakart journey.
+            </p>
 
-        <Link to="/register" className="abp-create-account">
-          <span>♙</span>
-          Create Account
-        </Link>
-      </main>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleLogin();
+              }}
+            >
+              <label className="abp-field-label" htmlFor="abp-email">
+                Email Address
+              </label>
 
-      <footer className="abp-bottom">
-        <div className="abp-badges">
-          <div className="abp-badge">
-            <span className="abp-badge-icon">🌿</span>
-            AYUSH
-          </div>
-          <div className="abp-badge">
-            <span className="abp-badge-icon">⬟</span>
-            WHO-GMP
-          </div>
-          <div className="abp-badge">
-            <span className="abp-badge-icon">▦</span>
-            ISO 9001
-          </div>
-        </div>
+              <div className="abp-input-wrap">
+                <Mail className="abp-input-icon" aria-hidden="true" />
+                <input
+                  id="abp-email"
+                  className="abp-input"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  disabled={loginLoading}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="Enter your email"
+                />
+              </div>
 
-        <p className="abp-copyright">
-          © 2026 Alakart Bio Pharma Pvt. Ltd.
-        </p>
-      </footer>
+              <label className="abp-field-label" htmlFor="abp-password">
+                Password
+              </label>
+
+              <div className="abp-input-wrap">
+                <LockKeyhole className="abp-input-icon" aria-hidden="true" />
+                <input
+                  id="abp-password"
+                  className="abp-input"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  disabled={loginLoading}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Enter your password"
+                />
+
+                <button
+                  type="button"
+                  className="abp-eye-button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? (
+                    <EyeOff size={19} aria-hidden="true" />
+                  ) : (
+                    <Eye size={19} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+
+              <div className="abp-forgot-row">
+                <button
+                  type="button"
+                  className="abp-forgot"
+                  onClick={() => void handleForgotPassword()}
+                  disabled={resetLoading}
+                >
+                  {resetLoading ? "Sending..." : "Forgot Password?"}
+                </button>
+              </div>
+
+              {loginError && (
+                <div className="abp-message abp-error" role="alert">
+                  {loginError}
+                </div>
+              )}
+
+              {successMessage && (
+                <div className="abp-message abp-success" role="status">
+                  {successMessage}
+                </div>
+              )}
+
+              <button
+                className="abp-signin"
+                type="submit"
+                disabled={loginLoading}
+              >
+                {loginLoading && (
+                  <LoaderCircle className="abp-loading-icon" size={18} aria-hidden="true" />
+                )}
+                {loginLoading ? "Signing in..." : "Sign in"}
+              </button>
+            </form>
+
+            <p className="abp-signup-prompt">
+              New to Alakart?{" "}
+              <Link to="/register" className="abp-create-account">
+                Create an account
+              </Link>
+            </p>
+          </m.main>
+
+          <footer className="abp-bottom">
+            <p className="abp-copyright">
+              © 2026 Alakart Bio Pharma Pvt. Ltd.
+            </p>
+          </footer>
+        </section>
+      </div>
     </div>
+    </LazyMotion>
   );
 }

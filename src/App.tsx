@@ -4,7 +4,7 @@ import {
   Route,
 } from "react-router-dom";
 
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import {
   ProtectedRoute,
   PublicOnlyRoute,
@@ -26,7 +26,21 @@ import DoshaAssessment from "./pages/DoshaAssessment";
 import PrivacyData from "./pages/PrivacyData";
 import HelpFAQ from "./pages/HelpFAQ";
 import ContactUs from "./pages/ContactUs";
+import PublicLanding from "./pages/PublicLanding";
 
+function RootRoute() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <ProtectedRoute>
+        <Home />
+      </ProtectedRoute>
+    );
+  }
+
+  return isAuthenticated ? <Home /> : <PublicLanding />;
+}
 
 function App() {
   return (
@@ -57,11 +71,7 @@ function App() {
           />
           <Route
             path="/"
-            element={
-              <ProtectedRoute>
-                <Home />
-              </ProtectedRoute>
-            }
+            element={<RootRoute />}
           />
           <Route
             path="/profile"
