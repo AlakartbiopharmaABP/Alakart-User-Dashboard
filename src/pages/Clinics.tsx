@@ -16,7 +16,6 @@ import {
   MapPin,
   Hospital,
   Search,
-  Settings,
   ShieldCheck,
   Stethoscope,
   Truck,
@@ -698,7 +697,7 @@ export default function Clinics() {
     if (view === "book") return selectedDoctor?.activePracticeType === "clinic" ? "Book Clinic Visit" : "Book Telemedicine";
     if (view === "doctor") return "Doctor Profile";
     if (view === "appointments") return "My Appointments";
-    return "Clinics & Providers";
+    return "";
   }
 
   function handleBack() {
@@ -1800,10 +1799,8 @@ export default function Clinics() {
 
       <Navbar />
 
-      <header className="clinics-header">
-        {view === "hub" ? (
-          <div aria-hidden="true" />
-        ) : (
+      {view !== "hub" && (
+        <header className="clinics-header">
           <button
             className="clinics-back"
             type="button"
@@ -1813,34 +1810,27 @@ export default function Clinics() {
           >
             <ChevronLeft size={24} />
           </button>
-        )}
 
-        <h1>{headerTitle()}</h1>
+          <h1>{headerTitle()}</h1>
 
-        {view === "telemedicine" || view === "clinics" ? (
-          <button
-            className="clinics-settings"
-            type="button"
-            onClick={() => {
-              setAppointmentOrigin(view === "clinics" ? "clinics" : "telemedicine");
-              setView("appointments");
-            }}
-            aria-label="My appointments"
-            title="My appointments"
-          >
-            <CalendarDays size={20} />
-          </button>
-        ) : (
-          <button
-            className="clinics-settings"
-            type="button"
-            aria-label="Settings"
-            title="Settings"
-          >
-            <Settings size={20} />
-          </button>
-        )}
-      </header>
+          {view === "telemedicine" || view === "clinics" ? (
+            <button
+              className="clinics-settings"
+              type="button"
+              onClick={() => {
+                setAppointmentOrigin(view === "clinics" ? "clinics" : "telemedicine");
+                setView("appointments");
+              }}
+              aria-label="My appointments"
+              title="My appointments"
+            >
+              <CalendarDays size={20} />
+            </button>
+          ) : (
+            <div aria-hidden="true" />
+          )}
+        </header>
+      )}
 
       <main className="clinics-content">
         {view === "hub" && (

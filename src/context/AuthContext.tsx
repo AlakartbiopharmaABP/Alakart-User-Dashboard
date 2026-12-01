@@ -9,6 +9,10 @@ import {
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { logout as logoutWithSupabase } from "../services/authService";
+import i18n, {
+  getLanguagePreferenceRevision,
+  isSupportedLanguage,
+} from "../i18n";
 
 type AuthContextValue = {
   session: Session | null;
@@ -61,6 +65,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    const userId = session?.user.id;
+    if (!userId) return;
+
+    let isCurrent = true;
+
+    async function loadPreferredLanguage() {
+      const requestRevision = getLanguagePreferenceRevision();
+      const { data, error } = await supabase
+        .from("user_profiles")
+        .select("preferred_language")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (!isCurrent || requestRevision !== getLanguagePreferenceRevision()) {
+        return;
+      }
+      if (error) {
+        console.error("Profile language load error:", error.message);
+        return;
+      }
+
+      const language = data?.preferred_language;
+      if (!isSupportedLanguage(language)) return;
+
+      try {
+        await i18n.changeLanguage(language);
+        window.localStorage.setItem("user-language", language);
+      } catch (languageError) {
+        console.error("Unable to apply the profile language preference:", languageError);
+      }
+    }
+
+    void loadPreferredLanguage().catch((error: unknown) => {
+      if (isCurrent) {
+        console.error("Profile language load error:", error);
+      }
+    });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [session?.user.id]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
