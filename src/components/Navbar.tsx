@@ -1,18 +1,17 @@
 
 import { useLocation, useNavigate } from "react-router-dom";
+import { UserRound } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import abpLogo from "../assets/abp-logo.png";
 
 type NavbarProps = {
     isLoggedIn?: boolean;
-    unreadCount?: number;
     onLogin?: () => void;
     onLogout?: () => void;
 };
 
 export default function Navbar({
     isLoggedIn = false,
-    unreadCount = 0,
     onLogin,
     onLogout,
 }: NavbarProps) {
@@ -23,7 +22,7 @@ export default function Navbar({
 
     const links = [
         { label: "Home", path: "/" },
-        { label: "Breathe Better", path: "/breathe-better" },
+        { label: "Breathe", path: "/breathe-better" },
         { label: "Vault", path: "/vault" },
         { label: "Shop", path: "/shop" },
         { label: "Clinics", path: "/clinics" },
@@ -108,19 +107,10 @@ export default function Navbar({
           font-size: 18px;
           flex-shrink: 0;
         }
-        .abp-count {
-          position: absolute;
-          top: -4px;
-          right: -4px;
-          background: #d93636;
-          color: white;
-          border-radius: 50%;
-          min-width: 18px;
-          height: 18px;
-          font-size: 10px;
+        .abp-profile-button {
           display: grid;
           place-items: center;
-          padding: 2px;
+          color: var(--alakart-primary-green);
         }
         .abp-button {
           border: 0;
@@ -235,23 +225,22 @@ export default function Navbar({
                             ⏰
                         </button>
 
-                        <button
-                            className="abp-icon-button"
-                            title="Notifications"
-                            aria-label="Notifications"
-                            onClick={() =>
-                                alert(
-                                    unreadCount > 0
-                                        ? `${unreadCount} unread notification(s)`
-                                        : "No new notifications"
-                                )
-                            }
-                        >
-                            ♧
-                            {unreadCount > 0 && (
-                                <span className="abp-count">{unreadCount}</span>
-                            )}
-                        </button>
+                        {loggedIn && (
+                            <button
+                                className="abp-icon-button abp-profile-button"
+                                title="Profile"
+                                aria-label="Profile"
+                                onClick={() =>
+                                    navigate("/profile", {
+                                        state: {
+                                            from: `${location.pathname}${location.search}${location.hash}`,
+                                        },
+                                    })
+                                }
+                            >
+                                <UserRound size={18} aria-hidden="true" />
+                            </button>
+                        )}
 
                         {loggedIn ? (
                             <button

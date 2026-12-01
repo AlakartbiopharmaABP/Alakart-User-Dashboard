@@ -502,26 +502,18 @@ export default function BreatheBetter() {
         );
     }
 
-    // Main Breathe Better library page.
+    // Main Breathe library page.
     return (
         <div className="bb-page">
             <style>{styles}</style>
 
             <Navbar
                 isLoggedIn={isLoggedIn}
-                unreadCount={0}
                 onLogin={() => window.location.assign("/")}
                 onLogout={() => void handleLogout()}
             />
 
             <main className="bb-main">
-                <section className="bb-heading">
-                    <div>
-                        <h1>Breathe Better</h1>
-                        <p>Breathe deep. Stay calm. Live better. 🍃</p>
-                    </div>
-                </section>
-
                 {/* Streak card */}
                 <section className="bb-streak-card">
                     <div className="bb-streak-top">
@@ -718,37 +710,18 @@ const styles = `
 
 .bb-main {
     width: 100%;
-    max-width: 1100px;
+    max-width: 1050px;
     margin: 0 auto;
-    padding: 32px 28px 60px;
-}
-
-.bb-heading {
-    margin: 10px 0 38px;
-    text-align: center;
-}
-
-.bb-heading h1 {
-    margin: 0;
-    font-size: clamp(30px, 4vw, 44px);
-    line-height: 1.2;
-    font-weight: 850;
-    color: #193c27;
-}
-
-.bb-heading p {
-    margin: 12px 0 0;
-    color: #68776d;
-    font-size: clamp(15px, 2vw, 20px);
+    padding: 28px 24px 48px;
 }
 
 .bb-streak-card {
-    padding: 32px 36px 30px;
-    border-radius: 36px;
+    padding: 26px 30px 24px;
+    border-radius: 30px;
     background: linear-gradient(135deg, #eff8e8, #dff1d8);
     border: 1px solid #e1eadb;
     box-shadow: 0 5px 14px #172b2017;
-    margin-bottom: 42px;
+    margin-bottom: 32px;
 }
 
 .bb-streak-top {
@@ -760,53 +733,53 @@ const styles = `
 .bb-flame {
     display: grid;
     place-items: center;
-    width: 88px;
-    height: 88px;
+    width: 72px;
+    height: 72px;
     border-radius: 50%;
     background: #fff0dd;
-    font-size: 36px;
+    font-size: 30px;
 }
 
 .bb-best {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 5px;
+    gap: 4px;
     color: #617267;
-    font-size: 17px;
+    font-size: 15px;
 }
 
 .bb-best strong {
-    font-size: 29px;
+    font-size: 25px;
     color: var(--alakart-primary-green);
 }
 
 .bb-streak-card h2 {
-    margin: 25px 0 12px;
+    margin: 20px 0 9px;
     color: var(--alakart-primary-green);
-    font-size: clamp(24px, 3vw, 32px);
+    font-size: clamp(22px, 2.7vw, 29px);
 }
 
 .bb-streak-card > p {
     max-width: 650px;
     margin: 0;
     color: #405b48;
-    font-size: clamp(16px, 2vw, 20px);
-    line-height: 1.55;
+    font-size: clamp(15px, 1.8vw, 18px);
+    line-height: 1.5;
 }
 
 .bb-week {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    gap: 12px;
-    margin-top: 26px;
+    gap: 10px;
+    margin-top: 20px;
 }
 
 .bb-week-day {
     display: grid;
     place-items: center;
-    width: 54px;
-    height: 54px;
+    width: 48px;
+    height: 48px;
     max-width: 100%;
     border-radius: 50%;
     background: #f4f8ef;
@@ -825,38 +798,38 @@ const styles = `
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    margin-bottom: 24px;
+    margin-bottom: 18px;
 }
 
 .bb-library-heading h2 {
     margin: 0;
-    font-size: clamp(25px, 3vw, 34px);
+    font-size: clamp(23px, 2.7vw, 30px);
     color: #111c2d;
 }
 
 .bb-library-heading > span {
     color: #78857c;
-    font-size: 14px;
+    font-size: 13px;
 }
 
 .bb-tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    margin-bottom: 24px;
+    gap: 12px;
+    margin-bottom: 18px;
 }
 
 .bb-tab {
     display: flex;
     justify-content: center;
     align-items: center;
-    gap: 10px;
-    min-height: 66px;
+    gap: 8px;
+    min-height: 58px;
     border: 1px solid #e3e7e2;
     border-radius: 40px;
     background: white;
     color: #5c665f;
-    font-size: 20px;
+    font-size: 18px;
     font-weight: 750;
     cursor: pointer;
     transition: background .2s, color .2s;
@@ -871,14 +844,14 @@ const styles = `
 .bb-search {
     display: block;
     width: 100%;
-    height: 46px;
-    margin-bottom: 20px;
-    padding: 0 15px;
+    height: 42px;
+    margin-bottom: 16px;
+    padding: 0 13px;
     border: 1px solid #e0e6df;
     border-radius: 12px;
     background: white;
     color: #203a2a;
-    font-size: 15px;
+    font-size: 14px;
 }
 
 .bb-search:focus {
@@ -889,19 +862,19 @@ const styles = `
 .bb-exercise-list {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 16px;
 }
 
 .bb-exercise-card {
     display: grid;
-    grid-template-columns: 82px minmax(0, 1fr) 160px;
+    grid-template-columns: 70px minmax(0, 1fr) 140px;
     align-items: center;
-    gap: 20px;
-    padding: 22px 24px;
-    min-height: 166px;
+    gap: 16px;
+    padding: 18px 20px;
+    min-height: 148px;
     background: white;
     border: 1px solid #e8eae7;
-    border-radius: 30px;
+    border-radius: 25px;
     box-shadow: 0 2px 5px #00000008;
 }
 
@@ -910,14 +883,14 @@ const styles = `
 }
 
 .bb-completion-icon {
-    width: 76px;
-    height: 76px;
+    width: 64px;
+    height: 64px;
     display: grid;
     place-items: center;
     border-radius: 50%;
     background: #e1eaf1;
     color: #24633a;
-    font-size: 39px;
+    font-size: 32px;
     box-shadow: 0 2px 5px #0000000b;
 }
 
@@ -940,9 +913,9 @@ const styles = `
 }
 
 .bb-exercise-details h3 {
-    margin: 0 0 12px;
+    margin: 0 0 8px;
     color: #1c3826;
-    font-size: clamp(19px, 2.4vw, 27px);
+    font-size: clamp(18px, 2.1vw, 24px);
     line-height: 1.3;
     overflow-wrap: anywhere;
 }
@@ -951,9 +924,9 @@ const styles = `
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 9px;
+    gap: 8px;
     color: #58625d;
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 650;
 }
 
@@ -965,7 +938,7 @@ const styles = `
     display: inline-block;
     margin-top: 9px;
     color: var(--alakart-primary-green);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 800;
 }
 
@@ -973,11 +946,12 @@ const styles = `
     position: relative;
     display: block;
     width: 100%;
-    height: 120px;
+    height: auto;
+    aspect-ratio: 4 / 3;
     padding: 0;
     overflow: hidden;
     border: 0;
-    border-radius: 22px;
+    border-radius: 18px;
     background: #dce8df;
     cursor: pointer;
 }
@@ -997,7 +971,7 @@ const styles = `
     display: grid;
     place-items: center;
     height: 100%;
-    font-size: 42px;
+    font-size: 36px;
     background: linear-gradient(135deg, #e2efdf, #c8dfc9);
 }
 
@@ -1008,21 +982,21 @@ const styles = `
     transform: translate(-50%, -50%);
     display: grid;
     place-items: center;
-    width: 43px;
-    height: 43px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     color: white;
     background: #10251db8;
     padding-left: 3px;
-    font-size: 20px;
+    font-size: 18px;
 }
 
 .bb-thumb-done {
     position: absolute;
     right: 8px;
     top: 8px;
-    width: 28px;
-    height: 28px;
+    width: 25px;
+    height: 25px;
     border-radius: 50%;
     display: grid;
     place-items: center;
@@ -1032,16 +1006,16 @@ const styles = `
 }
 
 .bb-state, .bb-empty {
-    padding: 42px 20px;
+    padding: 34px 18px;
     text-align: center;
     border: 1px solid #e6ebe5;
-    border-radius: 20px;
+    border-radius: 18px;
     background: white;
     color: #657369;
 }
 
 .bb-empty > span {
-    font-size: 42px;
+    font-size: 36px;
 }
 
 .bb-empty h3 {
@@ -1061,19 +1035,20 @@ const styles = `
 .bb-retry {
     border: 0;
     border-radius: 10px;
-    padding: 12px 18px;
+    padding: 10px 16px;
     background: var(--alakart-primary-green);
     color: white;
+    font-size: 14px;
     font-weight: 700;
     cursor: pointer;
 }
 
 .bb-disclaimer {
-    max-width: 850px;
-    margin: 40px auto 0;
+    max-width: 780px;
+    margin: 32px auto 0;
     color: #8a958d;
-    font-size: 13px;
-    line-height: 1.7;
+    font-size: 12px;
+    line-height: 1.65;
     text-align: center;
 }
 
@@ -1083,27 +1058,27 @@ const styles = `
     min-height: 100vh;
     background: linear-gradient(160deg, #061329, #0a203c);
     color: white;
-    padding: 26px 32px 42px;
+    padding: 22px 28px 34px;
     font-family: Inter, Arial, Helvetica, sans-serif;
 }
 
 .bb-session-header {
     display: grid;
-    grid-template-columns: 66px minmax(0, 1fr) 66px;
+    grid-template-columns: 58px minmax(0, 1fr) 58px;
     align-items: center;
-    gap: 15px;
+    gap: 12px;
 }
 
 .bb-round-button {
     display: grid;
     place-items: center;
-    width: 60px;
-    height: 60px;
+    width: 52px;
+    height: 52px;
     border: 1px solid #ffffff27;
     border-radius: 50%;
     background: #ffffff10;
     color: white;
-    font-size: 34px;
+    font-size: 30px;
     cursor: pointer;
 }
 
@@ -1114,38 +1089,38 @@ const styles = `
 
 .bb-session-title h1 {
     margin: 0;
-    font-size: clamp(24px, 4vw, 36px);
+    font-size: clamp(22px, 3.6vw, 34px);
     overflow-wrap: anywhere;
 }
 
 .bb-session-title p {
-    margin: 8px 0 0;
+    margin: 6px 0 0;
     color: #aab8ce;
-    font-size: 16px;
+    font-size: 14px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .bb-instructions-panel {
-    max-width: 700px;
-    margin: 22px auto 0;
-    padding: 18px 22px;
+    max-width: 650px;
+    margin: 18px auto 0;
+    padding: 16px 18px;
     border: 1px solid #ffffff20;
     border-radius: 16px;
     background: #ffffff0c;
     color: #dbe6f6;
-    line-height: 1.7;
+    line-height: 1.6;
 }
 
 .bb-instructions-panel ol {
-    padding-left: 22px;
+    padding-left: 20px;
 }
 
 .bb-timer {
-    margin-top: 42px;
+    margin-top: 34px;
     text-align: center;
-    font-size: clamp(65px, 12vw, 112px);
+    font-size: clamp(58px, 11vw, 100px);
     line-height: 1.15;
     font-weight: 800;
     letter-spacing: -3px;
@@ -1155,25 +1130,25 @@ const styles = `
 .bb-round-indicator {
     width: fit-content;
     max-width: 100%;
-    margin: 26px auto 32px;
-    padding: 13px 27px;
+    margin: 22px auto 28px;
+    padding: 11px 23px;
     border: 1px solid #ffffff2b;
     border-radius: 40px;
     background: #ffffff12;
     color: #e4eaf4;
     text-align: center;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 700;
 }
 
 .bb-session-video {
     width: 100%;
-    max-width: 760px;
+    max-width: 700px;
     aspect-ratio: 16 / 9;
     margin: 0 auto;
     overflow: hidden;
     border: 2px solid #ffffff18;
-    border-radius: 30px;
+    border-radius: 25px;
     background: black;
 }
 
@@ -1186,8 +1161,8 @@ const styles = `
 .bb-session-image {
     display: block;
     width: 100%;
-    max-width: 760px;
-    max-height: 380px;
+    max-width: 700px;
+    max-height: 340px;
     aspect-ratio: 16 / 9;
     object-fit: cover;
     margin: 0 auto;
@@ -1195,42 +1170,44 @@ const styles = `
 }
 
 .bb-session-video-placeholder {
-    max-width: 760px;
-    min-height: 260px;
+    max-width: 700px;
+    min-height: 230px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 25px;
+    padding: 20px;
     border: 1px solid #ffffff20;
-    border-radius: 30px;
+    border-radius: 25px;
     background: #ffffff0b;
 }
 
 .bb-session-video-placeholder span {
-    font-size: 45px;
+    font-size: 40px;
 }
 
 .bb-session-video-placeholder strong {
     margin-top: 10px;
-    font-size: 24px;
+    font-size: 22px;
 }
 
 .bb-session-video-placeholder p {
     color: #aab8ce;
+    font-size: 14px;
 }
 
 .bb-session-message {
-    max-width: 700px;
-    margin: 18px auto 0;
-    padding: 13px 16px;
+    max-width: 650px;
+    margin: 16px auto 0;
+    padding: 11px 14px;
     border-radius: 12px;
     background: #502b30;
     color: #ffe1e1;
     text-align: center;
     overflow-wrap: anywhere;
+    font-size: 14px;
 }
 
 .bb-session-message.success {
@@ -1240,23 +1217,23 @@ const styles = `
 
 .bb-breathing-area {
     display: grid;
-    grid-template-columns: 1fr 130px 1fr;
+    grid-template-columns: 1fr 112px 1fr;
     align-items: center;
-    gap: 20px;
-    max-width: 750px;
-    margin: 44px auto 40px;
+    gap: 16px;
+    max-width: 700px;
+    margin: 34px auto 32px;
 }
 
 .bb-breath-label {
     display: flex;
     flex-direction: column;
     gap: 5px;
-    font-size: 20px;
+    font-size: 18px;
     font-weight: 800;
 }
 
 .bb-breath-label span {
-    font-size: 17px;
+    font-size: 15px;
 }
 
 .bb-breath-label.inhale {
@@ -1272,14 +1249,14 @@ const styles = `
 .bb-breath-orb {
     display: grid;
     place-items: center;
-    width: 112px;
-    height: 112px;
+    width: 100px;
+    height: 100px;
     margin: 0 auto;
     border-radius: 50%;
     background: radial-gradient(circle, #376be8, #173777);
     box-shadow: 0 0 0 12px #4276e326, 0 0 40px #3975ed4d;
     color: white;
-    font-size: 43px;
+    font-size: 38px;
 }
 
 .bb-breath-orb.breathing {
@@ -1289,17 +1266,17 @@ const styles = `
 .bb-session-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 22px;
-    max-width: 760px;
+    gap: 18px;
+    max-width: 700px;
     margin: 0 auto;
 }
 
 .bb-start-button, .bb-finish-button {
-    min-height: 70px;
+    min-height: 62px;
     border-radius: 45px;
-    padding: 14px 20px;
+    padding: 12px 18px;
     color: white;
-    font-size: 23px;
+    font-size: 20px;
     font-weight: 800;
     cursor: pointer;
 }
@@ -1327,6 +1304,7 @@ const styles = `
 .bb-saving {
     color: #b8c9e2;
     text-align: center;
+    font-size: 14px;
 }
 
 @keyframes bb-spin {
@@ -1340,186 +1318,251 @@ const styles = `
 
 @media (min-width: 1400px) {
     .bb-main {
-        max-width: 1120px;
+        max-width: 1080px;
+    }
+}
+
+@media (min-width: 651px) and (max-width: 1000px) {
+    .bb-main {
+        padding: 26px 22px 44px;
+    }
+
+    .bb-streak-card {
+        padding: 24px 26px 22px;
+        margin-bottom: 28px;
+    }
+
+    .bb-exercise-card {
+        grid-template-columns: 64px minmax(0, 1fr) 124px;
+        gap: 14px;
+        padding: 16px 18px;
+        min-height: 138px;
+    }
+
+    .bb-completion-icon {
+        width: 58px;
+        height: 58px;
+        font-size: 29px;
+    }
+
+    .bb-week {
+        gap: 8px;
+    }
+
+    .bb-week-day {
+        width: 44px;
+        height: 44px;
+    }
+
+    .bb-session-page {
+        padding: 22px 24px 36px;
+    }
+
+    .bb-session-video,
+    .bb-session-image {
+        max-width: 660px;
     }
 }
 
 @media (max-width: 650px) {
     .bb-main {
-        padding: 22px 15px 40px;
-    }
-
-    .bb-heading {
-        margin: 16px 0 32px;
+        padding: 20px 14px 34px;
     }
 
     .bb-streak-card {
-        padding: 23px 20px;
-        border-radius: 28px;
-        margin-bottom: 32px;
+        padding: 19px 17px;
+        border-radius: 24px;
+        margin-bottom: 24px;
     }
 
     .bb-flame {
-        width: 68px;
-        height: 68px;
-        font-size: 29px;
+        width: 58px;
+        height: 58px;
+        font-size: 26px;
     }
 
     .bb-best strong {
-        font-size: 24px;
+        font-size: 21px;
     }
 
     .bb-streak-card h2 {
-        margin-top: 22px;
+        margin-top: 18px;
+        font-size: 22px;
+    }
+
+    .bb-streak-card > p {
+        font-size: 14px;
     }
 
     .bb-week {
-        gap: 5px;
+        gap: 4px;
+        margin-top: 17px;
     }
 
     .bb-week-day {
-        width: 42px;
-        height: 42px;
-        font-size: 13px;
-    }
-
-    .bb-tabs {
-        gap: 10px;
-    }
-
-    .bb-tab {
-        min-height: 56px;
-        gap: 6px;
-        font-size: 16px;
-    }
-
-    .bb-exercise-list {
-        gap: 14px;
-    }
-
-    .bb-exercise-card {
-        grid-template-columns: 54px minmax(0, 1fr) 108px;
-        gap: 12px;
-        min-height: 135px;
-        padding: 16px 13px;
-        border-radius: 24px;
-    }
-
-    .bb-completion-icon {
-        width: 52px;
-        height: 52px;
-        font-size: 29px;
-    }
-
-    .bb-exercise-details h3 {
-        font-size: 18px;
-        margin-bottom: 9px;
-    }
-
-    .bb-exercise-meta {
-        gap: 5px;
+        width: 36px;
+        height: 36px;
         font-size: 12px;
     }
 
+    .bb-library-heading {
+        margin-bottom: 14px;
+    }
+
+    .bb-library-heading h2 {
+        font-size: 23px;
+    }
+
+    .bb-tabs {
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+
+    .bb-tab {
+        min-height: 50px;
+        gap: 5px;
+        font-size: 15px;
+    }
+
+    .bb-search {
+        height: 40px;
+        margin-bottom: 14px;
+        font-size: 13px;
+    }
+
+    .bb-exercise-list {
+        gap: 11px;
+    }
+
+    .bb-exercise-card {
+        grid-template-columns: 48px minmax(0, 1fr) 96px;
+        gap: 10px;
+        min-height: 120px;
+        padding: 14px 11px;
+        border-radius: 21px;
+    }
+
+    .bb-completion-icon {
+        width: 46px;
+        height: 46px;
+        font-size: 26px;
+    }
+
+    .bb-exercise-details h3 {
+        font-size: 17px;
+        margin-bottom: 7px;
+    }
+
+    .bb-exercise-meta {
+        gap: 4px;
+        font-size: 11px;
+    }
+
     .bb-video-thumb {
-        height: 82px;
-        border-radius: 16px;
+        border-radius: 14px;
     }
 
     .bb-play {
-        width: 35px;
-        height: 35px;
-        font-size: 16px;
+        width: 31px;
+        height: 31px;
+        font-size: 15px;
     }
 
     .bb-session-page {
-        padding: 24px 16px 35px;
+        padding: 20px 14px 30px;
     }
 
     .bb-session-header {
-        grid-template-columns: 46px minmax(0, 1fr) 46px;
-        gap: 8px;
+        grid-template-columns: 40px minmax(0, 1fr) 40px;
+        gap: 6px;
     }
 
     .bb-round-button {
-        width: 44px;
-        height: 44px;
-        font-size: 27px;
+        width: 40px;
+        height: 40px;
+        font-size: 24px;
+    }
+
+    .bb-session-title h1 {
+        font-size: 22px;
     }
 
     .bb-session-title p {
-        font-size: 13px;
+        font-size: 12px;
     }
 
     .bb-timer {
-        margin-top: 42px;
+        margin-top: 34px;
     }
 
     .bb-round-indicator {
-        margin: 22px auto 28px;
-        padding: 11px 18px;
-        font-size: 14px;
-    }
-
-    .bb-session-video, .bb-session-image {
-        border-radius: 23px;
-    }
-
-    .bb-breathing-area {
-        grid-template-columns: 1fr 82px 1fr;
-        gap: 8px;
-        margin: 42px auto 38px;
-    }
-
-    .bb-breath-orb {
-        width: 75px;
-        height: 75px;
-        font-size: 32px;
-        box-shadow: 0 0 0 8px #4276e326, 0 0 28px #3975ed4d;
-    }
-
-    .bb-breath-label {
-        font-size: 14px;
-    }
-
-    .bb-breath-label span {
+        margin: 18px auto 22px;
+        padding: 9px 14px;
         font-size: 13px;
     }
 
+    .bb-session-video, .bb-session-image {
+        border-radius: 18px;
+    }
+
+    .bb-instructions-panel {
+        margin-top: 16px;
+        padding: 14px 16px;
+        font-size: 14px;
+    }
+
+    .bb-breathing-area {
+        grid-template-columns: 1fr 68px 1fr;
+        gap: 6px;
+        margin: 30px auto 28px;
+    }
+
+    .bb-breath-orb {
+        width: 64px;
+        height: 64px;
+        font-size: 28px;
+        box-shadow: 0 0 0 7px #4276e326, 0 0 24px #3975ed4d;
+    }
+
+    .bb-breath-label {
+        font-size: 13px;
+    }
+
+    .bb-breath-label span {
+        font-size: 12px;
+    }
+
     .bb-session-actions {
-        gap: 12px;
+        gap: 10px;
     }
 
     .bb-start-button, .bb-finish-button {
-        min-height: 58px;
-        padding: 12px 8px;
-        font-size: 16px;
+        min-height: 52px;
+        padding: 10px 8px;
+        font-size: 14px;
     }
 }
 
 @media (max-width: 380px) {
     .bb-exercise-card {
-        grid-template-columns: 44px minmax(0, 1fr) 82px;
-        gap: 9px;
-        padding: 13px 10px;
+        grid-template-columns: 40px minmax(0, 1fr) 72px;
+        gap: 7px;
+        padding: 11px 8px;
+        min-height: 108px;
     }
 
     .bb-completion-icon {
-        width: 42px;
-        height: 42px;
-        font-size: 24px;
+        width: 38px;
+        height: 38px;
+        font-size: 22px;
     }
 
     .bb-exercise-details h3 {
-        font-size: 16px;
-    }
-
-    .bb-video-thumb {
-        height: 72px;
+        font-size: 15px;
     }
 
     .bb-exercise-meta {
-        font-size: 11px;
+        font-size: 10px;
     }
 }
 `;

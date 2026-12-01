@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
-  ArrowLeft,
   BookOpenCheck,
   CalendarDays,
   ChevronDown,
@@ -19,7 +18,6 @@ import {
   Syringe,
   type LucideIcon,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import { getCurrentUser } from "../services/homeService";
 import {
@@ -101,7 +99,6 @@ function getDocumentIcon(type: string): LucideIcon {
 }
 
 export default function Vault() {
-  const navigate = useNavigate();
   const [documents, setDocuments] = useState<VaultDocument[]>([]);
   const [activeCategory, setActiveCategory] = useState("all");
   const [search, setSearch] = useState("");
@@ -689,149 +686,174 @@ export default function Vault() {
 
         .vault-page {
           min-height: calc(100vh - 72px);
-          background: #f3f7f4;
+          background: linear-gradient(180deg, #f8fbf8 0, #f3f7f4 420px);
           color: #173a2b;
           font-family: Inter, "Segoe UI", Arial, sans-serif;
         }
         .vault-container {
-          width: min(1280px, calc(100% - 48px));
-          padding: 30px 0 56px;
+          width: min(1180px, calc(100% - 40px));
+          padding: 28px 0 48px;
         }
         .vault-hero {
-          min-height: 200px;
-          padding: clamp(26px, 4vw, 46px);
+          min-height: 180px;
+          padding: clamp(24px, 3vw, 38px);
           border: 1px solid #dcebe1;
-          border-radius: 24px;
+          border-radius: 22px;
           background:
             radial-gradient(circle at 88% 18%, rgba(147, 203, 165, .24), transparent 25%),
             linear-gradient(120deg, #f8fcf9 0%, #e8f4ec 100%);
           color: #173a2b;
+          box-shadow: 0 14px 32px rgba(28, 78, 47, .06);
         }
         .vault-hero-content { max-width: 720px; position: relative; z-index: 1; }
-        .vault-back-link {
-          display: inline-flex; align-items: center; gap: 7px; margin-bottom: 20px;
-          padding: 0; background: transparent; color: #47705a; font-size: 13px;
-          font-weight: 700; cursor: pointer;
-        }
-        .vault-back-link:hover { color: var(--alakart-primary-green); }
         .vault-eyebrow {
           display: inline-flex; align-items: center; gap: 7px; color: var(--alakart-primary-green);
           font-size: 11px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase;
         }
         .vault-hero h1 {
           margin: 10px 0 8px; color: #123d2b;
-          font-size: clamp(31px, 4vw, 44px); letter-spacing: -1.4px;
+          font-size: clamp(29px, 3.6vw, 40px); letter-spacing: -1.4px;
         }
         .vault-hero p { max-width: 570px; margin: 0; color: #61796a; line-height: 1.65; font-size: 14px; }
         .vault-hero-icon {
           position: absolute; right: clamp(28px, 7vw, 94px); top: 50%; transform: translateY(-50%);
-          width: 116px; height: 116px; border: 1px solid #d0e6d7; border-radius: 34px;
+          width: 100px; height: 100px; border: 1px solid #d0e6d7; border-radius: 30px;
           background: rgba(255,255,255,.72); color: var(--alakart-primary-green); font-size: 0;
           display: grid; place-items: center;
         }
-        .vault-hero-icon svg { width: 56px; height: 56px; stroke-width: 1.5; }
-        .vault-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 20px 0 30px; }
+        .vault-hero-icon svg { width: 50px; height: 50px; stroke-width: 1.5; }
+        .vault-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0 26px; }
         .vault-stat {
-          min-height: 92px; padding: 18px 20px; border: 1px solid #e3ebe5; border-radius: 17px;
-          box-shadow: 0 4px 14px rgba(20, 70, 43, .035);
+          min-height: 82px; padding: 16px 18px; border: 1px solid #e3ebe5; border-radius: 16px;
+          background: #fff; box-shadow: 0 4px 14px rgba(20, 70, 43, .035);
+          transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
         }
-        .vault-stat-icon { width: 48px; height: 48px; border-radius: 15px; }
+        .vault-stat:hover { transform: translateY(-2px); border-color: #d3e6d8; box-shadow: 0 9px 22px rgba(25,64,39,.07); }
+        .vault-stat-icon { width: 44px; height: 44px; border-radius: 14px; }
         .vault-stat-icon.total { color: var(--alakart-primary-green); background: #e8f5ed; }
         .vault-stat-icon.favorites { color: #5884bd; background: #eaf2fc; }
         .vault-stat-icon.categories { color: var(--alakart-primary-green); background: #e8f4f1; }
-        .vault-stat strong { color: #183c2c; font-size: 27px; }
+        .vault-stat strong { color: #183c2c; font-size: 25px; }
         .vault-stat span { color: #728078; font-size: 12px; }
-        .vault-records { margin-top: 6px; }
-        .vault-section-heading { margin: 0 0 18px; align-items: flex-end; }
-        .vault-section-heading h2 { color: #173a2b; font-size: 23px; }
+        .vault-records { margin-top: 4px; }
+        .vault-section-heading { margin: 0 0 16px; align-items: center; }
+        .vault-section-heading-title { display: flex; align-items: center; gap: 12px; }
+        .vault-section-heading-icon {
+          display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center;
+          border: 1px solid #dcebe1; border-radius: 13px; background: #eaf5ee;
+          color: var(--alakart-primary-green);
+        }
+        .vault-section-heading-icon svg { width: 20px; height: 20px; }
+        .vault-section-heading h2 { color: #173a2b; font-size: 22px; }
         .vault-section-heading p { color: #718078; }
         .vault-tabs {
-          display: flex; gap: 8px; margin-bottom: 15px; padding: 6px;
-          border: 1px solid #e2ebe5; border-radius: 15px; background: #fff;
-          overflow-x: auto; scrollbar-width: thin;
+          display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px; margin-bottom: 15px; padding: 0;
+          border: 0; border-radius: 0; background: transparent;
+          overflow: visible;
         }
         .vault-category {
-          display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-          flex: 1 0 auto; border: 0; border-radius: 10px; padding: 12px 16px;
-          background: transparent; color: #65756b; font-size: 13px; font-weight: 700;
-          white-space: nowrap; transition: background .16s ease, color .16s ease;
+          display: inline-flex; align-items: center; justify-content: flex-start; gap: 9px;
+          min-width: 0; min-height: 56px; border: 1px solid #e1ebe4; border-radius: 13px;
+          padding: 12px 14px; background: #fff; color: #52665a; font-size: 13px;
+          font-weight: 700; text-align: left; white-space: normal;
+          box-shadow: 0 4px 13px rgba(25,64,39,.035);
+          transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
         }
-        .vault-category svg { width: 17px; height: 17px; }
-        .vault-category.active { background: var(--alakart-primary-green); color: #fff; box-shadow: 0 3px 8px rgba(14,112,71,.16); }
-        .vault-category:not(.active):hover { background: #f0f7f2; color: var(--alakart-primary-green); }
+        .vault-category svg { width: 16px; height: 16px; }
+        .vault-category.active {
+          border-color: var(--alakart-primary-green); background: var(--alakart-primary-green);
+          color: #fff; box-shadow: 0 7px 16px rgba(14,112,71,.16);
+        }
+        .vault-category:not(.active):hover {
+          transform: translateY(-2px); border-color: #cfe2d4; background: #f8fcf9;
+          color: var(--alakart-primary-green); box-shadow: 0 8px 18px rgba(25,64,39,.07);
+        }
         .vault-filter-row {
-          display: flex; align-items: center; gap: 10px; margin-bottom: 18px;
-          padding: 12px; border: 1px solid #e3ebe5; border-radius: 15px; background: #fff;
+          display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
+          padding: 10px; border: 1px solid #e3ebe5; border-radius: 14px; background: #fff;
         }
         .vault-search-wrap {
-          display: flex; align-items: center; gap: 10px; flex: 1 1 300px; min-width: 160px;
-          padding: 0 12px; border: 1px solid #e1e9e3; border-radius: 10px; background: #fff; color: #849188;
+          display: flex; align-items: center; gap: 8px; flex: 1 1 300px; min-width: 160px;
+          padding: 0 10px; border: 1px solid #e1e9e3; border-radius: 10px; background: #fff; color: #849188;
         }
         .vault-search-wrap:focus-within { border-color: #71ad86; box-shadow: 0 0 0 3px rgba(57,132,90,.1); }
-        .vault-search-wrap svg { flex: 0 0 auto; width: 17px; }
-        .vault-search { width: 100%; padding: 11px 0; border: 0; outline: 0; box-shadow: none; font-size: 13px; }
+        .vault-search-wrap svg { flex: 0 0 auto; width: 16px; }
+        .vault-search { width: 100%; padding: 10px 0; border: 0; outline: 0; box-shadow: none; font-size: 13px; }
         .vault-search:focus { border: 0; box-shadow: none; }
-        .vault-select-wrap { position: relative; display: flex; align-items: center; min-width: 145px; }
+        .vault-select-wrap { position: relative; display: flex; align-items: center; min-width: 135px; }
         .vault-select-wrap select {
           width: 100%; appearance: none; border: 1px solid #e1e9e3; border-radius: 10px;
-          padding: 11px 33px 11px 12px; outline: 0; background: white; color: #42584a;
+          padding: 10px 31px 10px 11px; outline: 0; background: white; color: #42584a;
           font: inherit; font-size: 12px; font-weight: 650;
         }
         .vault-select-wrap svg { position: absolute; right: 11px; pointer-events: none; color: #7d8d82; }
         .vault-favorite-filter {
           display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-          min-height: 42px; padding: 0 13px; border: 1px solid #e1e9e3; border-radius: 10px;
+          min-height: 38px; padding: 0 11px; border: 1px solid #e1e9e3; border-radius: 10px;
           background: white; color: #617269; font-size: 12px; font-weight: 700; white-space: nowrap;
           cursor: pointer;
         }
         .vault-favorite-filter.active { border-color: var(--alakart-primary-green-border); background: var(--alakart-primary-green-soft); color: var(--alakart-primary-green); }
         .vault-favorite-filter svg { width: 16px; height: 16px; }
-        .vault-results { margin: 0 2px 12px; color: #78877e; font-size: 12px; }
-        .vault-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+        .vault-results { margin: 0 2px 10px; color: #78877e; font-size: 12px; }
+        .vault-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
         .vault-card {
-          display: flex; flex-direction: column; min-height: 272px; padding: 19px;
-          border: 1px solid #e2ebe5; border-radius: 17px;
+          display: flex; flex-direction: column; min-height: 248px; padding: 17px;
+          border: 1px solid #e2ebe5; border-radius: 16px;
           box-shadow: 0 4px 14px rgba(20,70,43,.035);
         }
-        .vault-card:hover { border-color: #d3e6d8; box-shadow: 0 12px 25px rgba(25,64,39,.075); }
-        .vault-file-icon { width: 48px; height: 48px; border-radius: 14px; background: #eaf5ee; color: var(--alakart-primary-green); }
-        .vault-file-icon svg { width: 23px; height: 23px; stroke-width: 1.8; }
+        .vault-card:hover { transform: translateY(-2px); border-color: #d3e6d8; box-shadow: 0 10px 23px rgba(25,64,39,.075); }
+        .vault-file-icon { width: 44px; height: 44px; border-radius: 13px; background: #eaf5ee; color: var(--alakart-primary-green); }
+        .vault-file-icon svg { width: 21px; height: 21px; stroke-width: 1.8; }
         .vault-card-top { align-items: center; }
         .vault-card-top-right { display: flex; align-items: center; gap: 8px; }
         .vault-type { border-radius: 20px; padding: 6px 10px; background: #eff7f1; color: var(--alakart-primary-green); }
         .vault-favorite-mark { color: #d39a34; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; }
-        .vault-card h3 { margin: 16px 0 7px; color: #193d2d; font-size: 16px; }
+        .vault-card h3 { margin: 14px 0 6px; color: #193d2d; font-size: 16px; }
         .vault-description { color: #748178; font-size: 12px; }
-        .vault-meta { margin-top: 14px; padding-top: 12px; gap: 8px; color: #66776c; }
+        .vault-meta { margin-top: 12px; padding-top: 10px; gap: 7px; color: #66776c; }
         .vault-meta-row { align-items: center; font-size: 11px; }
         .vault-meta-row svg { width: 14px; height: 14px; flex: 0 0 auto; color: #72907d; }
-        .vault-tags { margin-top: 12px; }
-        .vault-open { margin-top: auto; border-color: #d6e8db; padding: 10px; background: #f4faf6; color: var(--alakart-primary-green); font-size: 12px; }
-        .vault-open:hover { background: #eaf5ee; }
+        .vault-tags { margin-top: 10px; }
+        .vault-open {
+          display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+          min-height: 40px; margin-top: auto; border-color: #d6e8db; padding: 9px;
+          background: #f4faf6; color: var(--alakart-primary-green); font-size: 12px;
+          font-weight: 750; transition: background .16s ease, border-color .16s ease, transform .16s ease;
+        }
+        .vault-open:hover { transform: translateY(-1px); border-color: #bcd9c5; background: #eaf5ee; }
+        .vault-open:disabled { opacity: .58; cursor: not-allowed; transform: none; }
+        .vault-open svg { flex: 0 0 auto; }
+        .vault-category:focus-visible, .vault-open:focus-visible, .vault-favorite-filter:focus-visible, .vault-retry:focus-visible {
+          outline: 3px solid rgba(57,132,90,.28); outline-offset: 2px;
+        }
         .vault-empty {
-          grid-column: 1 / -1; padding: clamp(36px, 6vw, 62px) 20px;
-          border: 1px dashed #cfe0d3; border-radius: 18px; background: #fff;
+          grid-column: 1 / -1; padding: clamp(32px, 5vw, 52px) 18px;
+          border: 1px dashed #cfe0d3; border-radius: 17px; background: #fff;
           color: #183d2d;
+          box-shadow: 0 5px 16px rgba(25,64,39,.035);
         }
         .vault-empty-icon {
-          display: grid; width: 76px; height: 76px; margin: 0 auto 17px; place-items: center;
+          display: grid; width: 68px; height: 68px; margin: 0 auto 14px; place-items: center;
           border-radius: 50%; background: #e8f5ed; color: var(--alakart-primary-green); font-size: 0;
         }
-        .vault-empty-icon svg { width: 35px; height: 35px; stroke-width: 1.6; }
-        .vault-empty h3 { color: #173a2b; font-size: 19px; }
-        .vault-empty p { max-width: 440px; margin: 8px auto 0; color: #748178; }
-        .vault-retry { margin-top: 16px; }
+        .vault-empty-icon svg { width: 31px; height: 31px; stroke-width: 1.6; }
+        .vault-empty h3 { color: #173a2b; font-size: 18px; }
+        .vault-empty p { max-width: 440px; margin: 8px auto 0; color: #748178; font-size: 13px; }
+        .vault-retry { margin-top: 14px; padding: 10px 16px; font-size: 13px; }
         .vault-security {
-          display: flex; align-items: flex-start; gap: 14px; margin-top: 28px;
-          padding: 20px; border: 1px solid #d9eae0; border-radius: 16px; background: #eef7f1;
+          display: flex; align-items: flex-start; gap: 12px; margin-top: 24px;
+          padding: 17px; border: 1px solid #d9eae0; border-radius: 15px; background: #eef7f1;
         }
-        .vault-security-icon { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border-radius: 13px; background: #dcefe3; color: var(--alakart-primary-green); }
-        .vault-security h3 { margin: 1px 0 5px; color: #1d5638; font-size: 14px; }
+        .vault-security-icon { display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center; border-radius: 12px; background: #dcefe3; color: var(--alakart-primary-green); }
+        .vault-security h3 { margin: 1px 0 5px; color: #1d5638; font-size: 13px; }
         .vault-security p { margin: 0; color: #60786a; font-size: 12px; line-height: 1.6; }
-        .vault-disclaimer { margin: 22px 2px 0; color: #7a877f; font-size: 11px; line-height: 1.7; }
-        .vault-skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
+        .vault-disclaimer { margin: 18px 2px 0; color: #7a877f; font-size: 11px; line-height: 1.6; }
+        .vault-skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
         .vault-skeleton {
-          min-height: 230px; border: 1px solid #e6ede8; border-radius: 17px;
+          min-height: 210px; border: 1px solid #e6ede8; border-radius: 16px;
+          box-shadow: 0 4px 14px rgba(20,70,43,.035);
           background: linear-gradient(100deg,#fff 30%,#f0f5f1 50%,#fff 70%);
           background-size: 220% 100%; animation: vault-shimmer 1.35s linear infinite;
         }
@@ -841,39 +863,54 @@ export default function Vault() {
           font-size: 11px; font-weight: 750; text-transform: capitalize;
         }
         .vault-report-error {
-          grid-column: 1 / -1; padding: 14px; border-radius: 12px;
-          background: #fff4f1; color: #9c3d2c; font-size: 13px;
+          grid-column: 1 / -1; padding: 14px; border: 1px solid #f1d9d3; border-radius: 12px;
+          background: #fff4f1; color: #9c3d2c; font-size: 12px;
         }
+        .vault-report-error p { margin: 0 0 10px; }
         @keyframes vault-shimmer { to { background-position: -220% 0; } }
         @media (max-width: 950px) {
           .vault-grid, .vault-skeleton-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-          .vault-hero-icon { right: 38px; width: 94px; height: 94px; }
+          .vault-hero-icon { right: 34px; width: 86px; height: 86px; }
+          .vault-hero-icon svg { width: 44px; height: 44px; }
+          .vault-stats { gap: 12px; }
+          .vault-stat { min-height: 78px; padding: 14px 16px; }
         }
         @media (max-width: 680px) {
-          .vault-container { width: calc(100% - 30px); padding-top: 18px; }
-          .vault-hero { min-height: auto; padding: 22px 19px; border-radius: 19px; }
-          .vault-back-link { margin-bottom: 14px; }
-          .vault-hero h1 { font-size: 30px; }
+          .vault-container { width: calc(100% - 28px); padding: 16px 0 34px; }
+          .vault-hero { min-height: auto; padding: 20px 17px; border-radius: 18px; }
+          .vault-hero h1 { margin: 8px 0 6px; font-size: 28px; }
           .vault-hero p { max-width: 100%; font-size: 13px; }
           .vault-hero-icon { display: none; }
-          .vault-stats { gap: 9px; margin: 14px 0 24px; }
-          .vault-stat { min-height: 83px; padding: 12px 10px; gap: 8px; }
-          .vault-stat-icon { width: 35px; height: 35px; border-radius: 11px; }
-          .vault-stat-icon svg { width: 17px; height: 17px; }
-          .vault-stat strong { font-size: 21px; }
+          .vault-stats { gap: 8px; margin: 12px 0 20px; }
+          .vault-stat { min-height: 75px; padding: 10px 8px; gap: 7px; }
+          .vault-stat-icon { width: 32px; height: 32px; border-radius: 10px; }
+          .vault-stat-icon svg { width: 16px; height: 16px; }
+          .vault-stat strong { font-size: 20px; }
           .vault-stat span { font-size: 10px; line-height: 1.3; }
-          .vault-section-heading { align-items: flex-start; }
-          .vault-section-heading h2 { font-size: 20px; }
-          .vault-tabs { gap: 5px; padding: 5px; }
-          .vault-category { padding: 10px 12px; font-size: 12px; }
-          .vault-filter-row { flex-wrap: wrap; gap: 8px; padding: 10px; }
+          .vault-section-heading { align-items: flex-start; margin-bottom: 13px; }
+          .vault-section-heading-title { gap: 9px; }
+          .vault-section-heading-icon { flex-basis: 36px; width: 36px; height: 36px; border-radius: 11px; }
+          .vault-section-heading-icon svg { width: 18px; height: 18px; }
+          .vault-section-heading h2 { font-size: 19px; }
+          .vault-section-heading p { font-size: 13px; }
+          .vault-tabs {
+            grid-auto-flow: column; grid-auto-columns: minmax(140px, 1fr);
+            grid-template-columns: none; gap: 8px; margin-bottom: 13px;
+            overflow-x: auto; padding: 2px 2px 7px; scrollbar-width: thin;
+          }
+          .vault-category { min-height: 52px; padding: 10px 11px; font-size: 12px; }
+          .vault-category svg { width: 15px; height: 15px; }
+          .vault-filter-row { flex-wrap: wrap; gap: 7px; margin-bottom: 13px; padding: 9px; }
           .vault-search-wrap { flex-basis: 100%; }
           .vault-select-wrap { flex: 1 1 120px; }
-          .vault-favorite-filter { flex: 1 1 auto; }
-          .vault-grid, .vault-skeleton-grid { grid-template-columns: 1fr; gap: 12px; }
-          .vault-card { min-height: 0; padding: 16px; }
-          .vault-open { margin-top: 16px; }
-          .vault-security { padding: 16px; }
+          .vault-favorite-filter { flex: 1 1 auto; min-height: 36px; }
+          .vault-grid, .vault-skeleton-grid { grid-template-columns: 1fr; gap: 10px; }
+          .vault-card { min-height: 0; padding: 14px; }
+          .vault-file-icon { width: 42px; height: 42px; }
+          .vault-open { min-height: 38px; margin-top: 12px; }
+          .vault-empty { padding: 32px 16px; }
+          .vault-security { gap: 10px; margin-top: 20px; padding: 14px; }
+          .vault-security-icon { flex-basis: 34px; width: 34px; height: 34px; }
         }
         @media (prefers-reduced-motion: reduce) {
           .vault-card, .vault-category, .vault-skeleton { animation: none; transition: none; }
@@ -884,9 +921,6 @@ export default function Vault() {
         <div className="vault-container">
           <section className="vault-hero">
             <div className="vault-hero-content">
-              <button type="button" className="vault-back-link" onClick={() => navigate(-1)}>
-                <ArrowLeft size={16} /> Back
-              </button>
               <div className="vault-eyebrow"><ShieldCheck size={15} /> HEALTH VAULT</div>
               <h1>Health Vault</h1>
               <p>
@@ -926,9 +960,14 @@ export default function Vault() {
 
           <section className="vault-records">
             <div className="vault-section-heading">
-              <div>
-                <h2>Your health records</h2>
-                <p>Keep your important health information together.</p>
+              <div className="vault-section-heading-title">
+                <span className="vault-section-heading-icon" aria-hidden="true">
+                  <FolderOpen />
+                </span>
+                <div>
+                  <h2>Your health records</h2>
+                  <p>Keep your important health information together.</p>
+                </div>
               </div>
             </div>
 
@@ -946,7 +985,11 @@ export default function Vault() {
                   aria-current={activeTab === category.value ? "page" : undefined}
                 >
                   <CategoryIcon />
-                  {category.value === "all" ? "Your Documents" : category.value === "prescription" ? "Hospital Reports" : "Lab Reports"}
+                  {category.value === "all"
+                    ? "Your Documents"
+                    : category.value === "prescription"
+                      ? "Medical Prescriptions"
+                      : "Lab Reports"}
                 </button>
                 );
               })}
@@ -1051,21 +1094,21 @@ export default function Vault() {
                         <div className="vault-meta-row">
                           <CalendarDays />
                           <span>
-                            {formatDate(doc.document_date ?? doc.created_at)}
+                            Date: {formatDate(doc.document_date ?? doc.created_at)}
                           </span>
                         </div>
 
                         {doc.doctor_name && (
                           <div className="vault-meta-row">
                             <Activity />
-                            <span>Dr. {doc.doctor_name}</span>
+                            <span>Doctor: Dr. {doc.doctor_name}</span>
                           </div>
                         )}
 
                         {doc.hospital_name && (
                           <div className="vault-meta-row">
                             <ShieldCheck />
-                            <span>{doc.hospital_name}</span>
+                            <span>Hospital: {doc.hospital_name}</span>
                           </div>
                         )}
 
@@ -1073,7 +1116,7 @@ export default function Vault() {
                           <div className="vault-meta-row">
                             <Files />
                             <span>
-                              {[fileType, doc.file_size_bytes ? formatSize(doc.file_size_bytes) : ""].filter(Boolean).join(" · ") || doc.file_name}
+                              File: {[fileType, doc.file_size_bytes ? formatSize(doc.file_size_bytes) : ""].filter(Boolean).join(" · ") || doc.file_name}
                             </span>
                           </div>
                         )}
@@ -1094,6 +1137,7 @@ export default function Vault() {
                         className="vault-open"
                         onClick={() => openDocument(doc)}
                       >
+                        <ExternalLink size={15} />
                         Open document
                       </button>
                     </article>
@@ -1169,7 +1213,7 @@ export default function Vault() {
                               <div className="vault-meta">
                                 <div className="vault-meta-row">
                                   <ShieldCheck />
-                                  <span>{booking ? labNames[booking.lab_id] || "Lab name not available" : "Lab name not available"}</span>
+                                  <span>Lab: {booking ? labNames[booking.lab_id] || "Lab name not available" : "Lab name not available"}</span>
                                 </div>
                                 <div className="vault-meta-row">
                                   <CalendarDays />

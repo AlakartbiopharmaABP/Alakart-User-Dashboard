@@ -8,6 +8,17 @@ import type {
   Notification,
 } from "../types/home";
 
+export type EditableUserProfileFields = Pick<
+  UserProfile,
+  | "full_name"
+  | "age"
+  | "phone"
+  | "date_of_birth"
+  | "state"
+  | "city"
+  | "district"
+>;
+
 // ------------------------------------
 // Get Logged-in User
 // ------------------------------------
@@ -41,6 +52,59 @@ export async function getUserProfile(
   }
 
   return data ?? null;
+}
+
+export async function updateUserProfile(
+  userId: string,
+  updates: Partial<EditableUserProfileFields>
+): Promise<UserProfile> {
+  if (!userId.trim()) {
+    throw new Error("A signed-in user is required to update a profile.");
+  }
+  if (Object.keys(updates).length === 0) {
+    throw new Error("No profile changes were provided.");
+  }
+
+  const { data, error } = await supabase
+    .from("user_profiles")
+    .update(updates)
+    .eq("id", userId)
+    .select("*")
+    .single();
+
+  if (error) {
+    throw error;
+  }
+  if (!data) {
+    throw new Error("The existing profile record could not be found.");
+  }
+
+  return data;
+}
+
+export async function updatePreferredLanguage(
+  userId: string,
+  language: string
+): Promise<string> {
+  if (!userId.trim()) {
+    throw new Error("A signed-in user is required to update a profile.");
+  }
+
+  const { data, error } = await supabase
+    .from("user_profiles")
+    .update({ preferred_language: language })
+    .eq("id", userId)
+    .select("preferred_language")
+    .single();
+
+  if (error) {
+    throw error;
+  }
+  if (!data) {
+    throw new Error("The existing profile record could not be found.");
+  }
+
+  return data.preferred_language;
 }
 
 // ------------------------------------

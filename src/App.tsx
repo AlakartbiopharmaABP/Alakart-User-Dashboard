@@ -21,6 +21,11 @@ import SitaChat from "./pages/SitaChat";
 import Labs from "./pages/Labs";
 import VerifyEmail from "./pages/VerifyEmail";
 import HospitalUser from "./pages/HospitalUser";
+import Profile from "./pages/Profile";
+import DoshaAssessment from "./pages/DoshaAssessment";
+import PrivacyData from "./pages/PrivacyData";
+import HelpFAQ from "./pages/HelpFAQ";
+import ContactUs from "./pages/ContactUs";
 
 
 function App() {
@@ -55,6 +60,46 @@ function App() {
             element={
               <ProtectedRoute>
                 <Home />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <Profile />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/dosha-assessment"
+            element={
+              <ProtectedRoute>
+                <DoshaAssessment />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/privacy-data"
+            element={
+              <ProtectedRoute>
+                <PrivacyData />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/help-faq"
+            element={
+              <ProtectedRoute>
+                <HelpFAQ />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/contact-us"
+            element={
+              <ProtectedRoute>
+                <ContactUs />
               </ProtectedRoute>
             }
           />

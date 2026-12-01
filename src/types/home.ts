@@ -13,6 +13,8 @@ export interface UserProfile {
     age: number | null;
     wellness_score: number | null;
     preferred_language: string | null;
+    primary_dosha: "vata" | "pitta" | "kapha" | null;
+    secondary_dosha: "vata" | "pitta" | "kapha" | null;
   }
   
   export interface PromotionalBanner {
