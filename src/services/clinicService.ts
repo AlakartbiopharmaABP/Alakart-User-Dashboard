@@ -67,6 +67,7 @@ export type PatientAppointment = {
   id: string;
   doctorId: string;
   doctorName: string | null;
+  doctorProfilePhotoUrl: string | null;
   specialty: string | null;
   appointmentDate: string;
   startTime: string;
@@ -94,6 +95,7 @@ type PatientAppointmentRow = {
   payment_status: string;
   consultation_fee: number | string;
   doctor_profiles: Relation<{
+    profile_photo_url: string | null;
     primary_specialty: string | null;
     user_profiles: Relation<{
       full_name: string | null;
@@ -152,6 +154,12 @@ async function getAuthenticatedUserId(): Promise<string> {
 
   return data.user.id;
 }
+
+let pendingPatientAppointmentsRequest: {
+  patientId: string;
+  limit: number | null;
+  promise: Promise<PatientAppointment[]>;
+} | null = null;
 
 async function getEdgeFunctionErrorMessage(
   error: { message: string; context?: Response },
@@ -325,75 +333,111 @@ export async function verifyAppointmentPayment(
    GET PATIENT APPOINTMENTS
 ========================================================= */
 
-export async function getMyAppointments(): Promise<
-  PatientAppointment[]
-> {
-  const patientId = await getAuthenticatedUserId();
-
-  const { data, error } = await supabase
-    .from("appointments")
-    .select(`
-      id,
-      doctor_id,
-      appointment_date,
-      start_time,
-      end_time,
-      appointment_type,
-      status,
-      payment_status,
-      consultation_fee,
-      doctor_profiles!appointments_doctor_id_fkey(
-        primary_specialty,
-        user_profiles!doctor_profiles_id_fkey(full_name)
-      )
-    `)
-    .eq("patient_id", patientId)
-    .order("appointment_date", { ascending: false })
-    .order("start_time", { ascending: false });
-
-  if (error) {
-    console.error(
-      "Failed to fetch patient appointments:",
-      error.message,
-    );
-
-    throw new Error(error.message);
+export async function getMyAppointments(
+  limit?: number
+): Promise<PatientAppointment[]> {
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) {
+    throw new RangeError("Appointment limit must be a non-negative integer.");
   }
 
-  return ((data ?? []) as unknown as PatientAppointmentRow[]).map(
-    (row) => {
-      const doctor = firstRelation(row.doctor_profiles);
+  const patientId = await getAuthenticatedUserId();
+  const requestLimit = limit ?? null;
 
-      const appointmentType = row.appointment_type
-        .toLowerCase()
-        .trim();
+  if (
+    pendingPatientAppointmentsRequest?.patientId === patientId &&
+    pendingPatientAppointmentsRequest.limit === requestLimit
+  ) {
+    return pendingPatientAppointmentsRequest.promise;
+  }
 
-      return {
-        id: row.id,
-        doctorId: row.doctor_id,
-        doctorName:
-          firstRelation(doctor?.user_profiles ?? null)?.full_name ??
-          null,
-        specialty: doctor?.primary_specialty ?? null,
-        appointmentDate: row.appointment_date,
-        startTime: row.start_time,
-        endTime: row.end_time,
-        appointmentType: [
-          "clinic",
-          "in_person",
-          "in-person",
-          "offline",
-        ].includes(appointmentType)
-          ? "clinic"
-          : appointmentType === "telemedicine"
-            ? "telemedicine"
-            : row.appointment_type,
-        status: row.status,
-        paymentStatus: row.payment_status,
-        consultationFee: Number(row.consultation_fee),
-      };
-    },
-  );
+  const request = (async () => {
+    let appointmentsQuery = supabase
+      .from("appointments")
+      .select(`
+        id,
+        doctor_id,
+        appointment_date,
+        start_time,
+        end_time,
+        appointment_type,
+        status,
+        payment_status,
+        consultation_fee,
+        doctor_profiles!appointments_doctor_id_fkey(
+          profile_photo_url,
+          primary_specialty,
+          user_profiles!doctor_profiles_id_fkey(full_name)
+        )
+      `)
+      .eq("patient_id", patientId)
+      .order("appointment_date", { ascending: false })
+      .order("start_time", { ascending: false });
+
+    if (requestLimit !== null) {
+      appointmentsQuery = appointmentsQuery.limit(requestLimit);
+    }
+
+    const { data, error } = await appointmentsQuery;
+
+    if (error) {
+      console.error(
+        "Failed to fetch patient appointments:",
+        error.message,
+      );
+
+      throw new Error(error.message);
+    }
+
+    return ((data ?? []) as unknown as PatientAppointmentRow[]).map(
+      (row) => {
+        const doctor = firstRelation(row.doctor_profiles);
+
+        const appointmentType = row.appointment_type
+          .toLowerCase()
+          .trim();
+
+        return {
+          id: row.id,
+          doctorId: row.doctor_id,
+          doctorName:
+            firstRelation(doctor?.user_profiles ?? null)?.full_name ??
+            null,
+          doctorProfilePhotoUrl: doctor?.profile_photo_url ?? null,
+          specialty: doctor?.primary_specialty ?? null,
+          appointmentDate: row.appointment_date,
+          startTime: row.start_time,
+          endTime: row.end_time,
+          appointmentType: [
+            "clinic",
+            "in_person",
+            "in-person",
+            "offline",
+          ].includes(appointmentType)
+            ? "clinic"
+            : appointmentType === "telemedicine"
+              ? "telemedicine"
+              : row.appointment_type,
+          status: row.status,
+          paymentStatus: row.payment_status,
+          consultationFee: Number(row.consultation_fee),
+        };
+      },
+    );
+  })();
+
+  let sharedRequest: Promise<PatientAppointment[]>;
+  sharedRequest = request.finally(() => {
+    if (pendingPatientAppointmentsRequest?.promise === sharedRequest) {
+      pendingPatientAppointmentsRequest = null;
+    }
+  });
+  pendingPatientAppointmentsRequest = {
+    patientId,
+    limit: requestLimit,
+    promise: sharedRequest,
+  };
+
+  return sharedRequest;
 }
 
 /* =========================================================

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Clock3, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock3, Plus, Trash2 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -19,6 +19,7 @@ export default function ManageReminders() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [saveSucceeded, setSaveSucceeded] = useState(false);
   const [medicineName, setMedicineName] = useState("");
   const [time, setTime] = useState("");
   const [frequency, setFrequency] = useState<Frequency>("daily");
@@ -73,8 +74,10 @@ export default function ManageReminders() {
     try {
       setSaving(true);
       setActionError("");
+      setSaveSucceeded(false);
       await addMedicineReminder(user.id, medicineName, time, frequency);
       await refreshReminders();
+      setSaveSucceeded(true);
       setMedicineName("");
       setTime("");
       setFrequency("daily");
@@ -116,9 +119,9 @@ export default function ManageReminders() {
 
         .manage-reminders-main {
           width: 100%;
-          max-width: 1040px;
+          max-width: 1280px;
           margin: 0 auto;
-          padding: 28px 36px 64px;
+          padding: 28px 44px 64px;
         }
 
         .manage-reminders-header {
@@ -244,6 +247,27 @@ export default function ManageReminders() {
           color: #a52626;
           line-height: 1.5;
           overflow-wrap: anywhere;
+        }
+
+        .manage-reminders-success {
+          display: flex;
+          align-items: flex-start;
+          gap: 12px;
+          margin: 16px 0 0;
+          padding: 14px 16px;
+          border: 1px solid #b8dfc3;
+          border-radius: 12px;
+          background: #effaf2;
+          color: #205b32;
+          font-size: 15px;
+          line-height: 1.55;
+          overflow-wrap: anywhere;
+        }
+
+        .manage-reminders-success svg {
+          flex: 0 0 auto;
+          margin-top: 1px;
+          color: #278344;
         }
 
         .manage-reminder-form {
@@ -452,6 +476,12 @@ export default function ManageReminders() {
                 <Plus size={17} /> {saving ? "Saving…" : "Add Reminder"}
               </button>
             </form>
+            {saveSucceeded && (
+              <p className="manage-reminders-success" role="status" aria-live="polite">
+                <CheckCircle2 size={21} aria-hidden="true" />
+                <span>Your medicine reminder has been saved successfully. You will receive a notification in the ABP Mobile App when it's time to take your medicine.</span>
+              </p>
+            )}
           </section>
         </div>
       </main>

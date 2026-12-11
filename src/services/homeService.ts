@@ -168,26 +168,41 @@ export async function getBenefitCategories(): Promise<
 // Get Medicine Reminders
 // ------------------------------------
 
+const pendingMedicineReminderRequests = new Map<
+  string,
+  Promise<MedicineReminder[]>
+>();
+
 export async function getMedicineReminders(
   userId: string
 ): Promise<MedicineReminder[]> {
-  const { data, error } = await supabase
-    .from("medicine_reminders")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .order("time_hour", {
-      ascending: true,
-    })
-    .order("time_minute", {
-      ascending: true,
-    });
+  const pendingRequest = pendingMedicineReminderRequests.get(userId);
+  if (pendingRequest) return pendingRequest;
 
-  if (error) {
-    throw error;
-  }
+  let sharedRequest: Promise<MedicineReminder[]>;
+  sharedRequest = (async () => {
+    const { data, error } = await supabase
+      .from("medicine_reminders")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .order("time_hour", {
+        ascending: true,
+      })
+      .order("time_minute", {
+        ascending: true,
+      });
 
-  return data ?? [];
+    if (error) throw error;
+    return data ?? [];
+  })().finally(() => {
+    if (pendingMedicineReminderRequests.get(userId) === sharedRequest) {
+      pendingMedicineReminderRequests.delete(userId);
+    }
+  });
+  pendingMedicineReminderRequests.set(userId, sharedRequest);
+
+  return sharedRequest;
 }
 
 export async function addMedicineReminder(

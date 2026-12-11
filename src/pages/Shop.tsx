@@ -1,16 +1,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import {
   getShopProducts,
   type ShopProduct,
 } from "../services/shopService";
+import shoppingHeroImage from "../assets/shopping-hero.jpg";
 
 const categories = [
-  { label: "All Products", value: "all", icon: "▤" },
-  { label: "Ayurvedic", value: "Ayurvedic", icon: "🌿" },
-  { label: "Wellness", value: "Wellness", icon: "✚" },
-  { label: "Healthcare", value: "Healthcare", icon: "♡" },
+  { label: "All Products", value: "all" },
+  { label: "Ayurvedic", value: "Ayurvedic" },
+  { label: "Wellness", value: "Wellness" },
+  { label: "Healthcare", value: "Healthcare" },
 ];
 
 function formatPrice(price: number) {
@@ -27,6 +29,7 @@ function formatCategory(category?: string | null) {
 }
 
 export default function Shop() {
+  const navigate = useNavigate();
   const [products, setProducts] = useState<ShopProduct[]>([]);
   const [activeCategory, setActiveCategory] = useState("all");
   const [search, setSearch] = useState("");
@@ -34,8 +37,6 @@ export default function Shop() {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [selectedProduct, setSelectedProduct] =
-    useState<ShopProduct | null>(null);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -74,7 +75,6 @@ export default function Shop() {
       ...unique.map((category) => ({
         label: formatCategory(category),
         value: category,
-        icon: "🌱",
       })),
     ];
   }, [products]);
@@ -140,6 +140,13 @@ export default function Shop() {
     products.map((product) => product.category).filter(Boolean)
   ).size;
 
+  const scrollToShopSection = (sectionId: string) => {
+    document.getElementById(sectionId)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
   return (
     <>
       <Navbar />
@@ -166,135 +173,194 @@ export default function Shop() {
 
         .shop-hero {
           position: relative;
+          isolation: isolate;
           overflow: hidden;
-        min-height: 210px;
-        padding: clamp(24px, 3.2vw, 38px);
-        border: 1px solid #e1eadb;
-        border-radius: 24px;
-        background:
-          radial-gradient(ellipse at 88% 50%, rgba(165, 202, 125, .32), transparent 26rem),
-          linear-gradient(110deg, #f8fbef 0%, #eef6e2 54%, #e1efcf 100%);
-          color: #173d26;
           display: flex;
-          justify-content: space-between;
+          width: min(1256px, calc(100vw - 64px));
+          min-height: 400px;
           align-items: center;
-        gap: 24px;
-        box-shadow: 0 12px 30px rgba(28, 73, 40, .08);
-        animation: shop-fade-in .55s ease-out both;
+          margin: 0 0 30px 50%;
+          padding: 22px;
+          transform: translateX(-50%);
+          border: 1px solid #e1eadb;
+          border-radius: 24px;
+          background-color: #123b27;
+          box-shadow: 0 16px 38px rgba(34, 78, 47, .12);
+          animation: shop-fade-in .55s ease-out both;
         }
 
-        .shop-hero > div:first-child {
+        .shop-hero::before,
+        .shop-hero::after {
+          position: absolute;
+          z-index: -1;
+          inset: 0;
+          content: "";
+          pointer-events: none;
+        }
+
+        @media (max-width: 1000px) {
+          .shop-hero {
+            min-height: 380px;
+          }
+        }
+
+        .shop-hero::before {
+          background-image: url(${shoppingHeroImage});
+          background-position: center 48%;
+          background-size: cover;
+        }
+
+        .shop-hero::after {
+          background: linear-gradient(
+            90deg,
+            rgba(9, 43, 26, .94) 0%,
+            rgba(10, 48, 29, .84) 38%,
+            rgba(12, 49, 30, .48) 65%,
+            rgba(10, 39, 24, .2) 100%
+          );
+        }
+
+        .shop-hero-copy {
           position: relative;
           z-index: 1;
-          max-width: 660px;
+          display: flex;
+          max-width: 700px;
+          flex-direction: column;
+          justify-content: center;
+          padding: 30px 18px 30px 32px;
         }
 
         .shop-eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 9px;
-        font-size: 11px;
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          color: rgba(255, 255, 255, .86);
+          font-size: 11px;
           font-weight: 800;
-        letter-spacing: 1.8px;
-          text-transform: uppercase;
-        color: #38764a;
+          letter-spacing: 1.8px;
         }
 
         .shop-eyebrow::before {
-        content: "";
-        width: 24px;
-        height: 1px;
-        background: #83aa83;
+          width: 25px;
+          height: 1px;
+          background: rgba(255, 255, 255, .72);
+          content: "";
         }
 
         .shop-hero h1 {
-        max-width: 650px;
-        margin: 12px 0 9px;
-        font-size: clamp(30px, 4.2vw, 48px);
-        font-weight: 750;
-        line-height: 1.1;
-        letter-spacing: -1.2px;
-        color: #18552f;
+          max-width: 700px;
+          margin: 15px 0 12px;
+          color: #fff;
+          font-size: clamp(38px, 4.2vw, 53px);
+          font-weight: 760;
+          letter-spacing: -2px;
+          line-height: 1.04;
         }
 
         .shop-hero p {
-        max-width: 540px;
+          max-width: 620px;
           margin: 0;
-        color: #4a6651;
-        line-height: 1.65;
-        font-size: 14px;
+          color: rgba(255, 255, 255, .9);
+          font-size: 15px;
+          line-height: 1.7;
+        }
+
+        .shop-hero-actions {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 12px;
+          margin-top: 23px;
         }
 
         .shop-hero-link {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        margin-top: 19px;
-        padding: 10px 16px;
-        border: 1px solid #c9dbc5;
-        border-radius: 999px;
-        color: #25643a;
-        background: rgba(255,255,255,.78);
-        font-size: 12px;
-        font-weight: 700;
-        text-decoration: none;
-        transition: background .2s ease, transform .2s ease;
+          display: inline-flex;
+          min-height: 46px;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          padding: 0 18px;
+          border: 1px solid transparent;
+          border-radius: 999px;
+          font-size: 13px;
+          font-weight: 750;
+          text-decoration: none;
+          transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
         }
 
-        .shop-hero-link:hover {
-        transform: translateY(-2px);
-        background: #fff;
-        box-shadow: 0 6px 15px rgba(35, 83, 45, .12);
+        .shop-hero-primary {
+          background: #fff;
+          box-shadow: 0 8px 18px rgba(0, 0, 0, .16);
+          color: #173b29;
         }
 
-        .shop-hero-visual {
-        position: relative;
-        z-index: 1;
-          flex-shrink: 0;
-        width: clamp(220px, 30vw, 350px);
-        aspect-ratio: 1.8 / 1;
-        border: 0;
-        border-radius: 0;
-        background: none;
-          display: grid;
-          place-items: center;
-        box-shadow: none;
+        .shop-hero-primary:hover {
+          transform: translateY(-2px);
+          background: #edf5ed;
+          box-shadow: 0 11px 22px rgba(0, 0, 0, .2);
         }
 
-        .shop-hero-art {
-          width: 100%;
-          height: 100%;
-          overflow: visible;
-          filter: drop-shadow(0 8px 12px rgba(45, 80, 36, .12));
-          animation: shop-float 5s ease-in-out .2s infinite;
+        .shop-hero-secondary {
+          border-color: rgba(255, 255, 255, .72);
+          background: rgba(255, 255, 255, .1);
+          color: #fff;
         }
 
-        .shop-art-sprig {
-          transform-box: fill-box;
-          transform-origin: 50% 100%;
-          animation: shop-sprig-sway 4s ease-in-out infinite alternate;
+        .shop-hero-secondary:hover {
+          transform: translateY(-2px);
+          background: rgba(255, 255, 255, .2);
+        }
+
+        .shop-hero-link:focus-visible {
+          outline: 3px solid #fff;
+          outline-offset: 3px;
+        }
+
+        #shop-products,
+        #shop-categories {
+          scroll-margin-top: 94px;
+        }
+
+        #shop-products {
+          position: relative;
+          left: 50%;
+          width: min(1256px, calc(100vw - 64px));
+          transform: translateX(-50%);
+          padding: 26px;
+          border: 1px solid #e4ebe5;
+          border-radius: 24px;
+          background: linear-gradient(180deg, #fff 0%, #fbfdfb 100%);
+          box-shadow: 0 12px 30px rgba(23, 53, 42, .055);
         }
 
         .shop-stats {
+          position: relative;
+          left: 50%;
+          width: min(1256px, calc(100vw - 64px));
+          transform: translateX(-50%);
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 12px;
-        margin: 18px 0 34px;
+          gap: 12px;
+          margin: 18px 0 34px;
         }
 
         .shop-stat {
-        background: rgba(255,255,255,.86);
-        border: 1px solid var(--shop-line);
-        border-radius: 16px;
-        padding: 16px 18px;
+          background: rgba(255,255,255,.86);
+          border: 1px solid var(--shop-line);
+          border-radius: 16px;
+          padding: 16px 18px;
           display: flex;
           align-items: center;
-        gap: 11px;
-        box-shadow: 0 4px 14px rgba(25, 55, 36, .04);
-        transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
-        animation: shop-rise .5s ease-out both;
+          gap: 11px;
+          box-shadow: 0 4px 14px rgba(25, 55, 36, .04);
+          transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+          animation: shop-rise .5s ease-out both;
         }
 
+        .shop-stat:nth-child(1) { background: #f0f8f2; border-color: #dcebe0; }
+        .shop-stat:nth-child(2) { background: #f1f6fd; border-color: #dce7f5; }
+        .shop-stat:nth-child(3) { background: #fff4f1; border-color: #f2e1dc; }
+        .shop-stat:nth-child(4) { background: #f5f2fb; border-color: #e6e0f1; }
         .shop-stat:nth-child(2) { animation-delay: .06s; }
         .shop-stat:nth-child(3) { animation-delay: .12s; }
         .shop-stat:nth-child(4) { animation-delay: .18s; }
@@ -305,16 +371,21 @@ export default function Shop() {
         }
 
         .shop-stat-icon {
-        width: 40px;
-        height: 40px;
+          width: 40px;
+          height: 40px;
           display: grid;
           place-items: center;
-        border-radius: 13px;
-        background: #eef5ed;
+          border-radius: 13px;
+          background: #eef5ed;
           color: var(--alakart-primary-green);
-        font-size: 20px;
+          font-size: 20px;
           flex-shrink: 0;
         }
+
+        .shop-stat:nth-child(1) .shop-stat-icon { background: #dff0e4; color: #197044; }
+        .shop-stat:nth-child(2) .shop-stat-icon { background: #dfebfb; color: #386dad; }
+        .shop-stat:nth-child(3) .shop-stat-icon { background: #fbe4dd; color: #bd4d37; }
+        .shop-stat:nth-child(4) .shop-stat-icon { background: #e9e1f6; color: #6a4ca6; }
 
         .shop-stat strong {
           display: block;
@@ -334,58 +405,70 @@ export default function Shop() {
           display: flex;
           justify-content: space-between;
           align-items: center;
-        gap: 20px;
-        margin-bottom: 18px;
+          gap: 20px;
+          margin-bottom: 20px;
+          padding-bottom: 18px;
+          border-bottom: 1px solid #edf1ed;
         }
 
         .shop-section-kicker {
-        color: #76917b;
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 1.8px;
-        text-transform: uppercase;
-        margin-bottom: 6px;
+          display: inline-flex;
+          align-items: center;
+          margin-bottom: 9px;
+          padding: 5px 9px;
+          border: 1px solid #dcebe0;
+          border-radius: 999px;
+          background: #f0f7f1;
+          color: #52775b;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.5px;
+          text-transform: uppercase;
         }
 
         .shop-section-heading h2 {
           margin: 0;
-        font-size: clamp(22px, 2.4vw, 28px);
-        font-weight: 700;
-        letter-spacing: -.45px;
+          color: #173a2b;
+          font-size: clamp(25px, 2.5vw, 32px);
+          font-weight: 750;
+          letter-spacing: -.8px;
         }
 
         .shop-section-heading p {
-        margin: 6px 0 0;
-        color: var(--shop-muted);
+          margin: 7px 0 0;
+          color: #718078;
           font-size: 13px;
+          line-height: 1.6;
         }
 
         .shop-search-wrap {
           position: relative;
-          width: min(350px, 38vw);
+          width: min(380px, 40vw);
         }
 
         .shop-search {
-        width: 100%;
-        border: 1px solid #dfe6dc;
-        border-radius: 11px;
-        padding: 12px 15px 12px 42px;
+          width: 100%;
+          min-height: 48px;
+          border: 1px solid #dfe7df;
+          border-radius: 13px;
+          padding: 12px 15px 12px 42px;
           outline: none;
-        background: rgba(255,255,255,.88);
+          background: #fff;
           font-size: 13px;
           box-sizing: border-box;
-        color: var(--shop-ink);
-        transition: border-color .2s ease, box-shadow .2s ease;
+          color: var(--shop-ink);
+          box-shadow: 0 4px 12px rgba(23, 53, 42, .035);
+          transition: border-color .2s ease, box-shadow .2s ease;
         }
 
         .shop-search-icon {
-        position: absolute;
-        top: 50%;
-        left: 14px;
-        transform: translateY(-50%);
-        color: #7a8a7b;
-        font-size: 16px;
-        pointer-events: none;
+          position: absolute;
+          top: 50%;
+          left: 14px;
+          transform: translateY(-50%);
+          color: #718477;
+          font-size: 16px;
+          pointer-events: none;
         }
 
         .shop-search:focus,
@@ -399,74 +482,87 @@ export default function Shop() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-        gap: 12px;
-        padding: 12px;
-        border: 1px solid var(--shop-line);
-        border-radius: 15px;
-        background: rgba(255,255,255,.8);
-        box-shadow: 0 4px 14px rgba(20, 52, 33, .035);
-        margin-bottom: 12px;
+          gap: 14px;
+          min-height: 80px;
+          padding: 11px 12px;
+          border: 1px solid #e3eae3;
+          border-radius: 18px;
+          background: linear-gradient(180deg, #fbfcfb 0%, #f6f9f6 100%);
+          box-shadow: 0 4px 14px rgba(23, 53, 42, .035), inset 0 1px 0 rgba(255,255,255,.95);
+          margin-bottom: 14px;
         }
 
         .shop-categories {
           display: flex;
-        align-items: center;
-        gap: 6px;
-        min-width: 0;
-        overflow-x: auto;
-        scrollbar-width: thin;
+          flex: 1 1 auto;
+          align-items: center;
+          gap: 8px;
+          min-width: 0;
+          overflow-x: auto;
+          scrollbar-width: none;
+          overscroll-behavior-x: contain;
+        }
+
+        .shop-categories::-webkit-scrollbar {
+          display: none;
         }
 
         .shop-category {
-        flex-shrink: 0;
-        border: 1px solid transparent;
-        background: transparent;
-        color: #66756a;
-        padding: 9px 12px;
-        border-radius: 9px;
-        font-size: 12px;
-        font-weight: 700;
+          flex-shrink: 0;
+          min-height: 52px;
+          border: 1px solid transparent;
+          border-radius: 13px;
+          background: transparent;
+          color: #596a5e;
+          padding: 8px 14px;
+          font-size: 14px;
+          font-weight: 720;
           cursor: pointer;
-        transition: background .18s ease, color .18s ease, border-color .18s ease;
+          transition: background .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
         }
 
         .shop-category:hover {
-        background: #f1f5ef;
-        color: var(--shop-green);
+          background: #edf4ee;
+          color: var(--shop-green);
+          transform: translateY(-1px);
         }
 
         .shop-category.active {
-        background: #eaf2e9;
-        border-color: #dce9da;
-        color: var(--shop-green);
+          border-color: var(--shop-green);
+          background: var(--shop-green);
+          color: #fff;
+          box-shadow: 0 5px 12px rgba(19, 91, 52, .18);
         }
 
-        .shop-category-icon {
-        margin-right: 6px;
-        font-size: 14px;
-        vertical-align: -1px;
+        .shop-category:focus-visible,
+        .shop-select:focus-visible {
+          outline: 3px solid rgba(28, 90, 50, .24);
+          outline-offset: 2px;
         }
 
         .shop-select {
-        flex-shrink: 0;
-        border: 1px solid #e0e7df;
-        border-radius: 11px;
-        background: #fff;
-        padding: 10px 30px 10px 12px;
-        outline: none;
-        color: #48584b;
-        font-size: 12px;
-        font-weight: 650;
-        max-width: 100%;
-        cursor: pointer;
+          flex-shrink: 0;
+          width: 210px;
+          min-height: 52px;
+          border: 1px solid #d9e3da;
+          border-radius: 14px;
+          background: #fff;
+          padding: 10px 34px 10px 16px;
+          outline: none;
+          color: #46564a;
+          font-size: 14px;
+          font-weight: 700;
+          max-width: 100%;
+          cursor: pointer;
+          box-shadow: 0 2px 6px rgba(23, 53, 42, .025);
         }
 
         .shop-filter-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        margin: 0 2px 15px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+          margin: 0 2px 16px;
         }
 
         .shop-stock-filter {
@@ -487,21 +583,21 @@ export default function Shop() {
         }
 
         .shop-results {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        color: var(--shop-muted);
-        font-size: 12px;
-        margin-bottom: 13px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          color: #718078;
+          font-size: 12px;
+          margin-bottom: 14px;
         }
 
         .shop-results strong {
-        color: #46594a;
-        font-weight: 750;
+          color: var(--shop-green);
+          font-weight: 800;
         }
 
         .shop-results-note {
-        color: #849087;
+          color: #849087;
         }
 
         .shop-grid {
@@ -512,16 +608,16 @@ export default function Shop() {
         }
 
         .shop-card {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-        overflow: hidden;
-        border: 1px solid #e7ece5;
-        border-radius: 16px;
-        background: #fff;
-        box-shadow: 0 4px 14px rgba(23, 53, 42, .04);
-        transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
-        animation: shop-rise .45s ease-out both;
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+          overflow: hidden;
+          border: 1px solid #e3eae4;
+          border-radius: 18px;
+          background: #fff;
+          box-shadow: 0 5px 16px rgba(23, 53, 42, .05);
+          transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+          animation: shop-rise .45s ease-out both;
         }
 
         .shop-card:nth-child(2) { animation-delay: .04s; }
@@ -529,20 +625,20 @@ export default function Shop() {
         .shop-card:nth-child(4) { animation-delay: .12s; }
 
         .shop-card:hover {
-        transform: translateY(-2px);
-        border-color: #d8e4d7;
-        box-shadow: 0 10px 24px rgba(23, 53, 42, .08);
+          transform: translateY(-3px);
+          border-color: #cddfce;
+          box-shadow: 0 14px 28px rgba(23, 53, 42, .1);
         }
 
         .shop-product-image {
-        position: relative;
-        aspect-ratio: 1 / .78;
-        background:
-          radial-gradient(ellipse at 50% 70%, #fff 0%, transparent 58%),
-          linear-gradient(145deg, #f1f5ed, #eaf1e6);
-        display: grid;
-        place-items: center;
-        overflow: hidden;
+          position: relative;
+          aspect-ratio: 1 / .78;
+          background:
+            radial-gradient(ellipse at 50% 70%, #fff 0%, transparent 58%),
+            linear-gradient(145deg, #f3f7f2, #eaf2eb);
+          display: grid;
+          place-items: center;
+          overflow: hidden;
         }
 
         .shop-product-image img {
@@ -571,17 +667,17 @@ export default function Shop() {
         border: 1px solid rgba(214, 231, 211, .9);
         border-radius: 999px;
         padding: 6px 9px;
-        background: rgba(255,255,255,.92);
+        background: rgba(255,255,255,.96);
         color: #27623b;
         font-size: 9px;
         font-weight: 750;
-        box-shadow: 0 3px 10px rgba(20, 52, 33, .05);
+        box-shadow: 0 3px 10px rgba(20, 52, 33, .08);
         }
 
         .shop-stock-badge.out {
-        border-color: rgba(255,255,255,.14);
-        background: rgba(45, 54, 47, .86);
-          color: white;
+          border-color: #f0d7d2;
+          background: rgba(255, 247, 245, .97);
+          color: #a34132;
         }
 
         .shop-card-content {
@@ -592,19 +688,25 @@ export default function Shop() {
         }
 
         .shop-product-category {
-        color: #69836e;
+          display: inline-flex;
+          align-self: flex-start;
+          padding: 4px 7px;
+          border-radius: 6px;
+          background: #eff5ef;
+          color: #5d7c63;
           text-transform: uppercase;
-        font-size: 9px;
+          font-size: 9px;
           font-weight: 750;
-        letter-spacing: 1.1px;
+          letter-spacing: 1px;
         }
 
         .shop-card h3 {
-        font-size: 16px;
-        font-weight: 700;
-        line-height: 1.3;
-        letter-spacing: -.2px;
-        margin: 7px 0 6px;
+          color: #203d2f;
+          font-size: 16px;
+          font-weight: 750;
+          line-height: 1.35;
+          letter-spacing: -.25px;
+          margin: 9px 0 7px;
           overflow-wrap: anywhere;
         display: -webkit-box;
         -webkit-box-orient: vertical;
@@ -614,9 +716,9 @@ export default function Shop() {
         }
 
         .shop-description {
-        color: #758178;
+          color: #6f7d73;
           font-size: 12px;
-        line-height: 1.5;
+          line-height: 1.6;
         min-height: 54px;
         margin: 0 0 10px;
           overflow-wrap: anywhere;
@@ -637,9 +739,9 @@ export default function Shop() {
         }
 
         .shop-price {
-        font-size: 16px;
-        font-weight: 800;
-        letter-spacing: -.4px;
+          font-size: 17px;
+          font-weight: 800;
+          letter-spacing: -.4px;
           color: var(--alakart-primary-green);
         }
 
@@ -689,6 +791,25 @@ export default function Shop() {
           transition: background .2s ease, transform .2s ease, box-shadow .2s ease;
         }
 
+        .shop-card .shop-product-button {
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity .18s ease, background .2s ease, transform .2s ease, box-shadow .2s ease;
+        }
+
+        .shop-card:hover .shop-product-button,
+        .shop-card:focus-within .shop-product-button {
+          opacity: 1;
+          pointer-events: auto;
+        }
+
+        @media (hover: none) {
+          .shop-card .shop-product-button {
+            opacity: 1;
+            pointer-events: auto;
+          }
+        }
+
         .shop-product-button:hover {
           background: var(--alakart-primary-green-hover);
           transform: translateY(-1px);
@@ -710,8 +831,7 @@ export default function Shop() {
         .shop-hero-link:focus-visible,
         .shop-category:focus-visible,
         .shop-product-button:focus-visible,
-        .shop-retry:focus-visible,
-        .shop-modal-close:focus-visible {
+        .shop-retry:focus-visible {
           outline: 3px solid rgba(28, 90, 50, .28);
           outline-offset: 2px;
         }
@@ -834,97 +954,7 @@ export default function Shop() {
           to { opacity: 1; translate: 0 0; }
         }
 
-        @keyframes shop-float {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-7px); }
-        }
 
-        @keyframes shop-sprig-sway {
-          from { transform: rotate(-2deg); }
-          to { transform: rotate(2deg); }
-        }
-
-        .shop-modal-backdrop {
-          position: fixed;
-          inset: 0;
-          z-index: 1000;
-          display: grid;
-          place-items: center;
-          padding: 20px;
-          background: rgba(12,30,19,.62);
-          backdrop-filter: blur(5px);
-        }
-
-        .shop-modal {
-          width: min(520px, 100%);
-          max-height: 85vh;
-          overflow: auto;
-          border: 1px solid rgba(255,255,255,.75);
-          border-radius: 20px;
-          padding: 24px;
-          background: #fff;
-          box-shadow: 0 26px 80px rgba(8, 29, 16, .28);
-        }
-
-        .shop-modal-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-        }
-
-        .shop-modal-header h2 {
-          margin: 0;
-          color: #607466;
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 1.5px;
-          text-transform: uppercase;
-        }
-
-        .shop-modal-close {
-          border: 0;
-          width: 36px;
-          height: 36px;
-          background: #f0f4ef;
-          color: #44584a;
-          border-radius: 50%;
-          font-size: 16px;
-          cursor: pointer;
-          transition: background .2s ease;
-        }
-
-        .shop-modal-close:hover {
-          background: #e4ece2;
-        }
-
-        .shop-modal > h3 {
-          margin: 10px 0;
-          color: var(--shop-ink);
-          font-size: 22px;
-          font-weight: 700;
-        }
-
-        .shop-modal > p {
-          color: #657268;
-          font-size: 13px;
-          line-height: 1.6;
-          overflow-wrap: anywhere;
-        }
-
-        .shop-modal > p strong {
-          color: #34483a;
-        }
-
-        .shop-modal-image {
-          width: 100%;
-          max-height: 220px;
-          object-fit: contain;
-          margin: 16px auto;
-          border-radius: 14px;
-          background: #f3f6f0;
-          padding: 10px;
-        }
 
         .shop-privacy-note {
           background: #f2f5ef;
@@ -942,7 +972,12 @@ export default function Shop() {
         }
 
         @media (max-width: 950px) {
+          #shop-products {
+            width: calc(100vw - 48px);
+          }
+
           .shop-stats {
+            width: calc(100vw - 48px);
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
 
@@ -952,8 +987,11 @@ export default function Shop() {
             gap: 14px;
           }
 
-          .shop-hero { min-height: 200px; gap: 18px; }
-          .shop-hero-visual { width: clamp(170px, 26vw, 250px); }
+          .shop-hero {
+            width: calc(100vw - 48px);
+          }
+
+          .shop-hero-copy { padding: 24px 12px 24px 21px; }
           .shop-stats { margin-bottom: 28px; }
         }
 
@@ -963,32 +1001,61 @@ export default function Shop() {
             padding: 18px 0 36px;
           }
 
-          .shop-hero {
-            min-height: 0;
-            padding: 22px 18px;
-            border-radius: 20px;
-            gap: 14px;
+          #shop-products {
+            width: calc(100vw - 32px);
+            padding: 18px 14px;
+            border-radius: 18px;
           }
 
-          .shop-hero-visual {
-            width: clamp(108px, 28vw, 160px);
+          .shop-hero {
+            width: calc(100vw - 32px);
+            min-height: auto;
+            margin-bottom: 22px;
+            padding: 14px;
+            border-radius: 20px;
+          }
+
+          .shop-hero::before {
+            background-position: 64% center;
+          }
+
+          .shop-hero::after {
+            background: linear-gradient(
+              90deg,
+              rgba(9, 43, 26, .96) 0%,
+              rgba(10, 48, 29, .88) 65%,
+              rgba(12, 49, 30, .58) 100%
+            );
+          }
+
+          .shop-hero-copy {
+            max-width: 560px;
+            padding: 18px 10px 20px;
           }
 
           .shop-hero h1 {
-            font-size: clamp(28px, 8vw, 40px);
+            margin-top: 12px;
+            font-size: clamp(34px, 9.5vw, 45px);
+            letter-spacing: -1.2px;
           }
 
           .shop-hero p {
             font-size: 13px;
           }
 
+          .shop-hero-actions {
+            gap: 9px;
+            margin-top: 18px;
+          }
+
           .shop-hero-link {
-            margin-top: 16px;
-            padding: 10px 14px;
-            font-size: 12px;
+            min-height: 42px;
+            padding: 0 13px;
+            font-size: 11px;
           }
 
           .shop-stats {
+            width: calc(100vw - 32px);
             gap: 8px;
             margin: 14px 0 24px;
           }
@@ -1109,19 +1176,12 @@ export default function Shop() {
             font-size: 10px;
           }
 
-          .shop-modal {
-            padding: 18px;
-          }
         }
 
         @media (max-width: 370px) {
           .shop-grid,
           .shop-skeleton-grid {
             grid-template-columns: 1fr;
-          }
-
-          .shop-hero-visual {
-            width: 96px;
           }
 
           .shop-product-image {
@@ -1143,69 +1203,40 @@ export default function Shop() {
 
       <main className="shop-page">
         <div className="shop-container">
-          <section className="shop-hero">
-            <div>
+          <section className="shop-hero" aria-labelledby="shop-hero-title">
+            <div className="shop-hero-copy">
               <div className="shop-eyebrow">
-                Alakart BioPharma
+                YOUR HEALTH, YOUR CHOICE
               </div>
-              <h1>Wellness, thoughtfully chosen.</h1>
+              <h1 id="shop-hero-title">Shop Your Health Essentials</h1>
               <p>
-                Discover everyday wellness essentials and explore
-                trusted product details, ingredients, and availability.
+                Discover trusted healthcare, Ayurvedic and wellness products
+                selected to support your everyday health. Explore quality
+                products and get your health essentials delivered to your
+                doorstep.
               </p>
-              <a className="shop-hero-link" href="#shop-products">
-                Explore the collection <span aria-hidden="true">→</span>
-              </a>
-            </div>
-            <div className="shop-hero-visual" aria-hidden="true">
-              <svg className="shop-hero-art" viewBox="0 0 360 200" focusable="false">
-                <defs>
-                  <linearGradient id="shop-oil-glass" x1="0" x2="1" y1="0" y2="1">
-                    <stop offset="0" stopColor="#f8e6a3" />
-                    <stop offset=".48" stopColor="#e9b848" />
-                    <stop offset="1" stopColor="#c98a32" />
-                  </linearGradient>
-                  <linearGradient id="shop-mortar-stone" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0" stopColor="#bd8c58" />
-                    <stop offset="1" stopColor="#805736" />
-                  </linearGradient>
-                </defs>
-                <ellipse cx="198" cy="184" rx="150" ry="9" fill="#466638" opacity=".14" />
-                <g className="shop-art-sprig">
-                  <path d="M66 183c13-41 37-77 82-120" fill="none" stroke="#6e9c52" strokeLinecap="round" strokeWidth="5" />
-                  <path d="M83 154c-27-1-45-14-43-30 20-5 39 5 49 25" fill="#78ad55" />
-                  <path d="M105 128c-23-9-33-27-24-40 20 3 33 18 34 37" fill="#9ac86a" />
-                  <path d="M121 105c-3-24 8-42 23-45 11 17 5 37-16 52" fill="#b5d979" />
-                  <path d="M134 86c7-21 25-32 39-25-2 19-17 32-37 34" fill="#80b55e" />
-                  <path d="M69 176c-22-9-30-25-21-38 19 5 29 18 30 36" fill="#5d9c52" />
-                </g>
-                <g aria-hidden="true">
-                  <path d="M152 159c7-13 16-18 25-20" fill="none" stroke="#719e55" strokeLinecap="round" strokeWidth="3" />
-                  <circle cx="174" cy="136" r="8" fill="#f1c95d" />
-                  <ellipse cx="174" cy="123" rx="6" ry="11" fill="#fffdf3" />
-                  <ellipse cx="186" cy="132" rx="6" ry="11" fill="#fffdf3" transform="rotate(58 186 132)" />
-                  <ellipse cx="181" cy="146" rx="6" ry="11" fill="#fffdf3" transform="rotate(125 181 146)" />
-                  <ellipse cx="167" cy="146" rx="6" ry="11" fill="#fffdf3" transform="rotate(-125 167 146)" />
-                  <ellipse cx="162" cy="132" rx="6" ry="11" fill="#fffdf3" transform="rotate(-58 162 132)" />
-                  <circle cx="174" cy="136" r="4" fill="#e8b944" />
-                </g>
-                <g>
-                  <path d="M218 84h39v12c0 8 10 13 10 23v48c0 10-7 17-17 17h-35c-10 0-17-7-17-17v-48c0-10 10-15 10-23V84Z" fill="url(#shop-oil-glass)" stroke="#c99d4e" strokeWidth="2" />
-                  <rect x="221" y="63" width="33" height="25" rx="5" fill="#986743" />
-                  <path d="M225 68h25M225 75h25" stroke="#b98a5b" strokeLinecap="round" strokeWidth="2" />
-                  <rect x="204" y="119" width="58" height="39" rx="7" fill="#f8f6e8" />
-                  <path d="M219 147c4-8 11-13 20-15" fill="none" stroke="#66965a" strokeLinecap="round" strokeWidth="3" />
-                  <path d="M225 138c-7-1-10-6-8-10 6 0 10 3 11 8" fill="#7eae60" />
-                  <path d="M238 134c0-6 3-10 7-11 3 4 1 9-4 12" fill="#9fc66c" />
-                  <path d="M210 96v13" stroke="#fff6d8" strokeLinecap="round" strokeWidth="3" opacity=".8" />
-                </g>
-                <g>
-                  <path d="m294 123 37-52" fill="none" stroke="#8b613d" strokeLinecap="round" strokeWidth="13" />
-                  <path d="M274 139c19 11 57 11 77 0l-8 35c-15 13-46 14-62 0l-7-35Z" fill="url(#shop-mortar-stone)" stroke="#845a37" strokeWidth="2" />
-                  <ellipse cx="312" cy="139" rx="39" ry="11" fill="#c49b6a" stroke="#8e6440" strokeWidth="2" />
-                  <ellipse cx="312" cy="140" rx="29" ry="6" fill="#705136" opacity=".74" />
-                </g>
-              </svg>
+              <div className="shop-hero-actions">
+                <a
+                  className="shop-hero-link shop-hero-primary"
+                  href="#shop-products"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    scrollToShopSection("shop-products");
+                  }}
+                >
+                  Explore Products <span aria-hidden="true">→</span>
+                </a>
+                <a
+                  className="shop-hero-link shop-hero-secondary"
+                  href="#shop-categories"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    scrollToShopSection("shop-categories");
+                  }}
+                >
+                  Browse Categories
+                </a>
+              </div>
             </div>
           </section>
 
@@ -1267,16 +1298,17 @@ export default function Shop() {
             </div>
 
             <div className="shop-toolbar">
-              <div className="shop-categories">
+              <div className="shop-categories" id="shop-categories">
                 {availableCategories.map((item) => (
                   <button
                     key={item.value}
+                    type="button"
                     className={`shop-category ${
                       activeCategory === item.value ? "active" : ""
                     }`}
+                    aria-pressed={activeCategory === item.value}
                     onClick={() => setActiveCategory(item.value)}
                   >
-                    <span className="shop-category-icon" aria-hidden="true">{item.icon}</span>
                     {item.label}
                   </button>
                 ))}
@@ -1398,7 +1430,11 @@ export default function Shop() {
 
                           <button
                             className="shop-product-button"
-                            onClick={() => setSelectedProduct(product)}
+                            onClick={() =>
+                              navigate(`/shop/product/${encodeURIComponent(product.id)}`, {
+                                state: { product },
+                              })
+                            }
                           >
                             View product details <span aria-hidden="true">→</span>
                           </button>
@@ -1441,109 +1477,6 @@ export default function Shop() {
         </div>
       </main>
 
-      {selectedProduct && (
-        <div
-          className="shop-modal-backdrop"
-          onClick={() => setSelectedProduct(null)}
-        >
-          <section
-            className="shop-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="shop-modal-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="shop-modal-header">
-              <h2 id="shop-modal-title">Product Details</h2>
-              <button
-                className="shop-modal-close"
-                onClick={() => setSelectedProduct(null)}
-                aria-label="Close product details"
-              >
-                ✕
-              </button>
-            </div>
-
-            {selectedProduct.image_url && (
-              <img
-                className="shop-modal-image"
-                src={selectedProduct.image_url}
-                alt={selectedProduct.name}
-              />
-            )}
-
-            <h3>{selectedProduct.name}</h3>
-            <p>{selectedProduct.description || "No description available."}</p>
-
-            <p>
-              <strong>Price:</strong>{" "}
-              {formatPrice(Number(selectedProduct.price))}
-            </p>
-            <p>
-              <strong>Category:</strong>{" "}
-              {formatCategory(selectedProduct.category)}
-            </p>
-            <p>
-              <strong>Availability:</strong>{" "}
-              {(selectedProduct.stock_quantity ?? 0) > 0
-                ? "In Stock"
-                : "Out of Stock"}
-            </p>
-
-            {selectedProduct.ingredients && (
-              <p>
-                <strong>Ingredients:</strong>{" "}
-                {selectedProduct.ingredients}
-              </p>
-            )}
-
-            {selectedProduct.dosage && (
-              <p>
-                <strong>Dosage:</strong> {selectedProduct.dosage}
-              </p>
-            )}
-
-            {selectedProduct.usage_instructions && (
-              <p>
-                <strong>Usage instructions:</strong>{" "}
-                {selectedProduct.usage_instructions}
-              </p>
-            )}
-
-            {selectedProduct.available_in?.length ? (
-              <p>
-                <strong>Available in:</strong>{" "}
-                {selectedProduct.available_in.join(", ")}
-              </p>
-            ) : null}
-
-            {selectedProduct.marketplace_links &&
-              Object.entries(selectedProduct.marketplace_links).map(
-                ([name, url]) =>
-                  typeof url === "string" &&
-                  /^https?:\/\//i.test(url) ? (
-                    <p key={name}>
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ color: "var(--alakart-primary-green)", fontWeight: 700 }}
-                      >
-                        View on {name} ↗
-                      </a>
-                    </p>
-                  ) : null
-              )}
-
-            <button
-              className="shop-product-button"
-              onClick={() => setSelectedProduct(null)}
-            >
-              Close
-            </button>
-          </section>
-        </div>
-      )}
     </>
   );
 }

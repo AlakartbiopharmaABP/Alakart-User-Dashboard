@@ -1,9 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+    Brain,
+    Check,
+    Clock3,
+    Flame,
+    Flower2,
+    Play,
+    Plus,
+    Search,
+    Wind,
+} from "lucide-react";
 import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
+import BreatheHero from "../components/BreatheHero";
 
 import {
     getBreathingExercises,
+    getExerciseCompletionDates,
     markExerciseCompleted,
     type BreathingExercise,
     type PracticeCategory,
@@ -20,34 +33,116 @@ function formatTime(seconds: number) {
     return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
+function getLocalDateKey(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
 
-function getVideoEmbedUrl(url: string | null) {
+function offsetDateKey(dateKey: string, offset: number) {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    const date = new Date(year, month - 1, day, 12);
+    date.setDate(date.getDate() + offset);
+    return getLocalDateKey(date);
+}
+
+function calculateStreaks(completionDates: string[], today: Date) {
+    const completedDayKeys = new Set(
+        completionDates.map((completionDate) =>
+            getLocalDateKey(new Date(completionDate))
+        )
+    );
+    const orderedDays = [...completedDayKeys].sort();
+    let bestStreak = 0;
+    let runningStreak = 0;
+    let previousDay: string | null = null;
+
+    for (const day of orderedDays) {
+        runningStreak =
+            previousDay && offsetDateKey(previousDay, 1) === day
+                ? runningStreak + 1
+                : 1;
+        bestStreak = Math.max(bestStreak, runningStreak);
+        previousDay = day;
+    }
+
+    const todayKey = getLocalDateKey(today);
+    let currentDay = completedDayKeys.has(todayKey)
+        ? todayKey
+        : offsetDateKey(todayKey, -1);
+    let currentStreak = 0;
+
+    while (completedDayKeys.has(currentDay)) {
+        currentStreak += 1;
+        currentDay = offsetDateKey(currentDay, -1);
+    }
+
+    return { bestStreak, completedDayKeys, currentStreak };
+}
+
+function getCurrentWeekDates(today: Date) {
+    const weekStart = new Date(today);
+    weekStart.setHours(12, 0, 0, 0);
+    weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+
+    return Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(weekStart);
+        date.setDate(weekStart.getDate() + index);
+        return date;
+    });
+}
+
+function getYouTubeVideoId(url: string | null) {
     if (!url) return "";
 
     try {
         const parsed = new URL(url);
+        const hostname = parsed.hostname.toLowerCase();
+        const isYouTubeHost =
+            hostname === "youtube.com" ||
+            hostname.endsWith(".youtube.com") ||
+            hostname === "youtube-nocookie.com" ||
+            hostname.endsWith(".youtube-nocookie.com");
         let videoId = "";
 
-        if (
-            parsed.hostname === "youtu.be" ||
-            parsed.hostname.endsWith(".youtu.be")
-        ) {
+        if (hostname === "youtu.be") {
             videoId = parsed.pathname.split("/").filter(Boolean)[0] || "";
-        } else if (
-            parsed.hostname.includes("youtube.com") ||
-            parsed.hostname === "youtube-nocookie.com"
-        ) {
-            videoId =
-                parsed.searchParams.get("v") ||
-                parsed.pathname.split("/").filter(Boolean).pop() ||
-                "";
+        } else if (isYouTubeHost) {
+            const pathSegments = parsed.pathname.split("/").filter(Boolean);
+            videoId = parsed.searchParams.get("v") || "";
+
+            if (!videoId && ["embed", "shorts", "live", "v"].includes(pathSegments[0] || "")) {
+                videoId = pathSegments[1] || "";
+            }
         }
 
-        if (videoId) {
-            return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`;
-        }
-
+        return /^[A-Za-z0-9_-]{6,}$/.test(videoId) ? videoId : "";
+    } catch {
         return "";
+    }
+}
+
+function getVideoEmbedUrl(url: string | null) {
+    const videoId = getYouTubeVideoId(url);
+    return videoId
+        ? `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`
+        : "";
+}
+
+function getYouTubeThumbnailUrl(url: string | null) {
+    const videoId = getYouTubeVideoId(url);
+    return videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : "";
+}
+
+function getDirectVideoUrl(url: string | null) {
+    if (!url) return "";
+
+    try {
+        const parsed = new URL(url);
+        const isHttpUrl = parsed.protocol === "https:" || parsed.protocol === "http:";
+        const isVideoFile = /\.(mp4|webm|ogg)$/i.test(parsed.pathname);
+        return isHttpUrl && isVideoFile ? parsed.href : "";
     } catch {
         return "";
     }
@@ -88,6 +183,7 @@ function getVideoEmbedUrl(url: string | null) {
 
 export default function BreatheBetter() {
     const [exercises, setExercises] = useState<BreathingExercise[]>([]);
+    const [completionDates, setCompletionDates] = useState<string[]>([]);
     const [category, setCategory] = useState<PracticeCategory>("yoga");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -109,8 +205,12 @@ export default function BreatheBetter() {
             setLoading(true);
             setError("");
 
-            const data = await getBreathingExercises();
+            const [data, dates] = await Promise.all([
+                getBreathingExercises(),
+                getExerciseCompletionDates(),
+            ]);
             setExercises(data ?? []);
+            setCompletionDates(dates);
         } catch (err) {
             console.error("Unable to load breathing exercises:", err);
             setError(
@@ -212,6 +312,25 @@ export default function BreatheBetter() {
     const completedCount = exercises.filter(
         (exercise) => exercise.is_completed
     ).length;
+    const today = new Date();
+    const todayKey = getLocalDateKey(today);
+    const { bestStreak, completedDayKeys, currentStreak } = calculateStreaks(
+        completionDates,
+        today
+    );
+    const weekActivity = getCurrentWeekDates(today).map((date) => {
+        const dateKey = getLocalDateKey(date);
+        return {
+            date,
+            dateKey,
+            isCompleted: completedDayKeys.has(dateKey),
+            isToday: dateKey === todayKey,
+            label: new Intl.DateTimeFormat("en-US", {
+                weekday: "short",
+            }).format(date),
+        };
+    });
+    const weekPracticeDays = weekActivity.filter((day) => day.isCompleted).length;
 
     function startExercise(exercise: BreathingExercise) {
         if (exercise.is_completed) return;
@@ -223,6 +342,25 @@ export default function BreatheBetter() {
         setSessionStarted(false);
         setSessionMessage("");
         setShowInstructions(false);
+    }
+
+    function exploreTechniques() {
+        document.getElementById("bb-library")?.scrollIntoView({
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                ? "auto"
+                : "smooth",
+            block: "start",
+        });
+    }
+
+    function startHeroPractice() {
+        const nextExercise = exercises.find((exercise) => !exercise.is_completed);
+        if (nextExercise) {
+            startExercise(nextExercise);
+            return;
+        }
+
+        exploreTechniques();
     }
 
     function closeSession() {
@@ -245,7 +383,7 @@ export default function BreatheBetter() {
                 selectedExercise.default_duration_seconds || 120
             );
 
-            await markExerciseCompleted({
+            const completedAt = await markExerciseCompleted({
                 exerciseId: selectedExercise.id,
                 startedAt: new Date(
                     Date.now() - duration * 1000
@@ -253,6 +391,7 @@ export default function BreatheBetter() {
                 durationSeconds: duration,
             });
 
+            setCompletionDates((current) => [...current, completedAt]);
             setExercises((current) =>
                 current.map((exercise) =>
                     exercise.id === selectedExercise.id
@@ -301,6 +440,7 @@ export default function BreatheBetter() {
     // The active session screen.
     if (selectedExercise) {
         const videoUrl = getVideoEmbedUrl(selectedExercise.video_url);
+        const directVideoUrl = getDirectVideoUrl(selectedExercise.video_url);
 
         return (
             <div className="bb-session-page">
@@ -368,20 +508,23 @@ export default function BreatheBetter() {
 
                 {videoUrl ? (
                     <div className="bb-session-video">
-
                         <iframe
                             key={`${selectedExercise.id}-${sessionStarted}-${secondsLeft === 0}`}
-                            src={
-                                videoUrl
-                                    ? `${videoUrl}&autoplay=${sessionStarted && secondsLeft > 0 ? "1" : "0"}&mute=1&controls=1`
-                                    : undefined
-                            }
+                            src={`${videoUrl}&autoplay=${sessionStarted && secondsLeft > 0 ? "1" : "0"}&mute=1&controls=1`}
                             title={`${selectedExercise.title} video`}
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                             allowFullScreen
                         />
-
-
+                    </div>
+                ) : directVideoUrl ? (
+                    <div className="bb-session-video">
+                        <video
+                            key={`${selectedExercise.id}-${sessionStarted}`}
+                            src={directVideoUrl}
+                            controls
+                            autoPlay={sessionStarted && secondsLeft > 0}
+                            playsInline
+                        />
                     </div>
                 ) : selectedExercise.thumbnail_url ||
                     selectedExercise.image_url ? (
@@ -514,81 +657,134 @@ export default function BreatheBetter() {
             />
 
             <main className="bb-main">
-                {/* Streak card */}
-                <section className="bb-streak-card">
-                    <div className="bb-streak-top">
-                        <div className="bb-flame">♨️</div>
+                <BreatheHero
+                    onStart={startHeroPractice}
+                    onExplore={exploreTechniques}
+                />
 
-                        <div className="bb-best">
-                            <span>Best</span>
-                            <strong>1 day</strong>
+                {/* Streak card */}
+                <section className="bb-streak-card" aria-labelledby="bb-streak-title">
+                    <div className="bb-streak-top">
+                        <div className="bb-streak-heading">
+                            <div className="bb-breath-icon" aria-hidden="true">
+                                <Wind size={27} strokeWidth={2.2} />
+                            </div>
+                            <div className="bb-streak-copy">
+                                <span className="bb-streak-eyebrow">YOUR WELLNESS JOURNEY</span>
+                                <h2 id="bb-streak-title">
+                                    {completedCount > 0
+                                        ? `${completedCount} Practice${completedCount === 1 ? "" : "s"} Completed`
+                                        : "Start your streak today"}
+                                </h2>
+                                <p>
+                                    {currentStreak > 0
+                                        ? "Great consistency. Keep your mindful breathing routine going."
+                                        : "Complete a mindful practice today to begin your streak."}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="bb-streak-metrics">
+                            <div className="bb-best">
+                                <span>Current streak</span>
+                                <strong>
+                                    {currentStreak}
+                                    <small>{currentStreak === 1 ? "day" : "days"}</small>
+                                </strong>
+                            </div>
+                            <div className="bb-best">
+                                <span>Best streak</span>
+                                <strong>
+                                    {bestStreak}
+                                    <small>{bestStreak === 1 ? "day" : "days"}</small>
+                                </strong>
+                            </div>
                         </div>
                     </div>
 
-                    <h2>
-                        {completedCount > 0
-                            ? `${completedCount} Practice${completedCount === 1 ? "" : "s"
-                            } Completed! 🎉`
-                            : "1 Day Streak! 🎉"}
-                    </h2>
-
-                    <p>
-                        Keep your Pranayama practice going and build a
-                        healthier you.
-                    </p>
-
-                    <div className="bb-week">
-                        {["S", "M", "T", "W", "T", "F", "S"].map(
-                            (day, index) => (
+                    <div className="bb-week-section">
+                        <div className="bb-week-heading">
+                            <h3>Weekly activity</h3>
+                            <span>{weekPracticeDays} of 7 days</span>
+                        </div>
+                        <div className="bb-week" role="list" aria-label="Practice activity this week">
+                            {weekActivity.map((day) => (
                                 <div
-                                    key={`${day}-${index}`}
-                                    className={`bb-week-day ${index === new Date().getDay()
-                                        ? "today"
-                                        : ""
-                                        }`}
+                                    key={day.dateKey}
+                                    className={`bb-week-day${day.isCompleted ? " completed" : ""}${day.isToday ? " today" : ""}`}
+                                    role="listitem"
+                                    aria-label={`${day.date.toLocaleDateString("en-US", {
+                                        weekday: "long",
+                                        month: "long",
+                                        day: "numeric",
+                                    })}: ${day.isCompleted ? "practice completed" : "no practice recorded"}`}
+                                    aria-current={day.isToday ? "date" : undefined}
                                 >
-                                    {day}
+                                    <span className="bb-week-label" aria-hidden="true">
+                                        {day.label}
+                                    </span>
+                                    <span className="bb-week-marker" aria-hidden="true">
+                                        {day.isCompleted
+                                            ? <Check size={17} strokeWidth={3} />
+                                            : day.date.getDate()}
+                                    </span>
                                 </div>
-                            )
-                        )}
+                            ))}
+                        </div>
                     </div>
                 </section>
 
                 {/* Practice library */}
-                <section className="bb-library">
+                <section className="bb-library" id="bb-library">
                     <div className="bb-library-heading">
-                        <h2>Practice Library</h2>
+                        <div>
+                            <h2>Practice Library</h2>
+                            <p>Find a guided practice for your day.</p>
+                        </div>
                         <span>{filteredExercises.length} practices</span>
                     </div>
 
-                    <div className="bb-tabs">
-                        <button
-                            type="button"
-                            className={`bb-tab ${category === "yoga" ? "active" : ""
-                                }`}
-                            onClick={() => setCategory("yoga")}
+                    <div className="bb-library-toolbar">
+                        <div
+                            className="bb-tabs"
+                            role="group"
+                            aria-label="Practice category"
                         >
-                            <span>🧘</span> Yoga
-                        </button>
+                            <button
+                                type="button"
+                                className={`bb-tab ${category === "yoga" ? "active" : ""
+                                    }`}
+                                aria-pressed={category === "yoga"}
+                                onClick={() => setCategory("yoga")}
+                            >
+                                <Flower2 size={18} aria-hidden="true" />
+                                Yoga
+                            </button>
 
-                        <button
-                            type="button"
-                            className={`bb-tab ${category === "meditation" ? "active" : ""
-                                }`}
-                            onClick={() => setCategory("meditation")}
-                        >
-                            <span>🧘‍♀️</span> Meditation
-                        </button>
+                            <button
+                                type="button"
+                                className={`bb-tab ${category === "meditation" ? "active" : ""
+                                    }`}
+                                aria-pressed={category === "meditation"}
+                                onClick={() => setCategory("meditation")}
+                            >
+                                <Brain size={18} aria-hidden="true" />
+                                Meditation
+                            </button>
+                        </div>
+
+                        <div className="bb-search-field">
+                            <Search size={18} aria-hidden="true" />
+                            <input
+                                className="bb-search"
+                                type="search"
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                                placeholder="Search yoga or meditation..."
+                                aria-label="Search exercises"
+                            />
+                        </div>
                     </div>
-
-                    <input
-                        className="bb-search"
-                        type="search"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search yoga or meditation..."
-                        aria-label="Search exercises"
-                    />
 
                     {loading ? (
                         <div className="bb-state">
@@ -618,71 +814,93 @@ export default function BreatheBetter() {
                         </div>
                     ) : (
                         <div className="bb-exercise-list">
-                            {filteredExercises.map((exercise) => (
-                                <article
-                                    className={`bb-exercise-card ${exercise.is_completed ? "completed" : ""
-                                        }`}
-                                    key={exercise.id}
-                                >
-                                    <div
-                                        className={`bb-completion-icon ${exercise.is_completed ? "done" : ""
+                            {filteredExercises.map((exercise) => {
+                                const videoThumbnailUrl =
+                                    getYouTubeThumbnailUrl(exercise.video_url);
+                                const previewImageUrl =
+                                    exercise.thumbnail_url ||
+                                    exercise.image_url ||
+                                    videoThumbnailUrl;
+                                const directVideoUrl =
+                                    getDirectVideoUrl(exercise.video_url);
+
+                                return (
+                                    <article
+                                        className={`bb-exercise-card ${exercise.is_completed ? "completed" : ""
                                             }`}
+                                        key={exercise.id}
                                     >
-                                        {exercise.is_completed ? "✓" : "＋"}
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        className="bb-exercise-details"
-                                        onClick={() => startExercise(exercise)}
-                                        disabled={exercise.is_completed}
-                                    >
-                                        <h3>{exercise.title}</h3>
-                                        <div className="bb-exercise-meta">
-                                            <span>
-                                                ◷ {getDuration(exercise)}
-                                            </span>
-                                            <span className="bb-meta-dot">·</span>
-                                            <span>🔥 10 Cal</span>
+                                        <div
+                                            className={`bb-completion-icon ${exercise.is_completed ? "done" : ""
+                                                }`}
+                                        >
+                                            {exercise.is_completed ? (
+                                                <Check size={23} strokeWidth={2.5} />
+                                            ) : (
+                                                <Plus size={23} strokeWidth={2.2} />
+                                            )}
                                         </div>
-                                        {exercise.is_completed && (
-                                            <span className="bb-completed-label">
-                                                ✓ Completed
-                                            </span>
-                                        )}
-                                    </button>
 
-                                    <button
-                                        type="button"
-                                        className="bb-video-thumb"
-                                        onClick={() => startExercise(exercise)}
-                                        disabled={exercise.is_completed}
-                                        aria-label={`Open ${exercise.title}`}
-                                    >
-                                        {exercise.thumbnail_url ||
-                                            exercise.image_url ? (
-                                            <img
-                                                src={
-                                                    exercise.thumbnail_url ||
-                                                    exercise.image_url ||
-                                                    ""
-                                                }
-                                                alt={exercise.title}
-                                            />
-                                        ) : (
-                                            <div className="bb-thumb-placeholder">
-                                                🧘
+                                        <button
+                                            type="button"
+                                            className="bb-exercise-details"
+                                            onClick={() => startExercise(exercise)}
+                                            disabled={exercise.is_completed}
+                                        >
+                                            <h3>{exercise.title}</h3>
+                                            <div className="bb-exercise-meta">
+                                                <span>
+                                                    <Clock3 size={15} aria-hidden="true" />
+                                                    {getDuration(exercise)}
+                                                </span>
+                                                <span className="bb-meta-divider" aria-hidden="true" />
+                                                <span>
+                                                    <Flame size={15} aria-hidden="true" />
+                                                    10 Cal
+                                                </span>
                                             </div>
-                                        )}
-                                        <span className="bb-play">▶</span>
-                                        {exercise.is_completed && (
-                                            <span className="bb-thumb-done">
-                                                ✓
-                                            </span>
-                                        )}
-                                    </button>
-                                </article>
-                            ))}
+                                            {exercise.is_completed && (
+                                                <span className="bb-completed-label">
+                                                    <Check size={13} strokeWidth={3} aria-hidden="true" />
+                                                    Completed
+                                                </span>
+                                            )}
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            className="bb-video-thumb"
+                                            onClick={() => startExercise(exercise)}
+                                            disabled={exercise.is_completed}
+                                            aria-label={`Open ${exercise.title}`}
+                                        >
+                                            {previewImageUrl ? (
+                                                <img
+                                                    src={previewImageUrl}
+                                                    alt={exercise.title}
+                                                />
+                                            ) : directVideoUrl ? (
+                                                <video
+                                                    src={directVideoUrl}
+                                                    preload="metadata"
+                                                    muted
+                                                    playsInline
+                                                    aria-hidden="true"
+                                                />
+                                            ) : (
+                                                <div className="bb-thumb-placeholder">
+                                                    <Wind size={32} strokeWidth={1.7} aria-hidden="true" />
+                                                </div>
+                                            )}
+                                            {!exercise.is_completed && (
+                                                <span className="bb-play" aria-hidden="true">
+                                                    <Play size={16} fill="currentColor" />
+                                                </span>
+                                            )}
+                                        </button>
+                                    </article>
+                                );
+                            })}
                         </div>
                     )}
                 </section>
@@ -716,186 +934,359 @@ const styles = `
 }
 
 .bb-streak-card {
-    padding: 26px 30px 24px;
-    border-radius: 30px;
-    background: linear-gradient(135deg, #eff8e8, #dff1d8);
+    width: min(1256px, calc(100vw - 64px));
+    padding: 24px 30px 22px;
+    border-radius: 24px;
+    background: linear-gradient(135deg, #ffffff, #f3f8f2);
     border: 1px solid #e1eadb;
-    box-shadow: 0 5px 14px #172b2017;
-    margin-bottom: 32px;
+    box-shadow: 0 10px 28px rgba(29, 52, 35, .055);
+    margin: 0 0 32px 50%;
+    transform: translateX(-50%);
 }
 
 .bb-streak-top {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
+    gap: 24px;
 }
 
-.bb-flame {
+.bb-streak-heading {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 16px;
+}
+
+.bb-breath-icon {
     display: grid;
     place-items: center;
-    width: 72px;
-    height: 72px;
+    width: 64px;
+    height: 64px;
+    flex: 0 0 auto;
     border-radius: 50%;
-    background: #fff0dd;
-    font-size: 30px;
+    background: #e8f4e6;
+    color: #1d6840;
+}
+
+.bb-streak-copy {
+    min-width: 0;
+}
+
+.bb-streak-eyebrow {
+    color: #63836a;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+}
+
+.bb-streak-copy h2 {
+    margin: 5px 0 7px;
+    color: #183d26;
+    font-size: clamp(22px, 2.5vw, 28px);
+}
+
+.bb-streak-copy p {
+    max-width: 540px;
+    margin: 0;
+    color: #5e7264;
+    font-size: clamp(14px, 1.6vw, 16px);
+    line-height: 1.5;
+}
+
+.bb-streak-metrics {
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
 .bb-best {
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
+    align-items: flex-start;
+    min-width: 126px;
+    gap: 6px;
+    padding: 12px 15px;
+    border: 1px solid #e4ece2;
+    border-radius: 16px;
+    background: #f7faf6;
     color: #617267;
-    font-size: 15px;
+    font-size: 13px;
+}
+
+.bb-best:first-child {
+    border-color: #dceadd;
+    background: #eef6ee;
+}
+
+.bb-best:last-child {
+    background: #fff;
 }
 
 .bb-best strong {
-    font-size: 25px;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    font-size: 23px;
     color: var(--alakart-primary-green);
 }
 
-.bb-streak-card h2 {
-    margin: 20px 0 9px;
-    color: var(--alakart-primary-green);
-    font-size: clamp(22px, 2.7vw, 29px);
+.bb-best small {
+    color: #617267;
+    font-size: 12px;
+    font-weight: 600;
 }
 
-.bb-streak-card > p {
-    max-width: 650px;
+.bb-week-section {
+    margin-top: 20px;
+    padding: 16px 18px 14px;
+    border: 1px solid #e7eee6;
+    border-radius: 18px;
+    background: #f8faf7;
+}
+
+.bb-week-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.bb-week-heading h3 {
     margin: 0;
-    color: #405b48;
-    font-size: clamp(15px, 1.8vw, 18px);
-    line-height: 1.5;
+    color: #294b35;
+    font-size: 14px;
+    font-weight: 750;
+}
+
+.bb-week-heading > span {
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #edf4eb;
+    color: #42634a;
+    font-size: 12px;
+    font-weight: 650;
 }
 
 .bb-week {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 10px;
-    margin-top: 20px;
 }
 
 .bb-week-day {
     display: grid;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    max-width: 100%;
-    border-radius: 50%;
-    background: #f4f8ef;
+    justify-items: center;
+    gap: 6px;
+    min-width: 0;
     color: #526457;
-    font-weight: 750;
     justify-self: center;
 }
 
-.bb-week-day.today {
-    background: var(--alakart-primary-green);
+.bb-week-label {
+    color: #708174;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .2px;
+}
+
+.bb-week-marker {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    max-width: 100%;
+    place-items: center;
+    border: 1px solid #e3ebe2;
+    border-radius: 50%;
+    background: #f4f8ef;
+    color: #526457;
+    font-size: 13px;
+    font-weight: 750;
+}
+
+.bb-week-day.completed .bb-week-marker {
+    border-color: #1d6840;
+    background: #1d6840;
     color: white;
+}
+
+.bb-week-day.today .bb-week-label {
+    color: #155632;
+}
+
+.bb-week-day.today:not(.completed) .bb-week-marker {
+    border: 2px solid #1d6840;
+    background: #fff;
+    color: #155632;
+}
+
+.bb-library {
+    width: min(1256px, calc(100vw - 64px));
+    margin-left: 50%;
+    transform: translateX(-50%);
 }
 
 .bb-library-heading {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 18px;
+    gap: 18px;
+    margin-bottom: 20px;
 }
 
 .bb-library-heading h2 {
     margin: 0;
-    font-size: clamp(23px, 2.7vw, 30px);
-    color: #111c2d;
+    color: #183d26;
+    font-size: clamp(24px, 2.7vw, 30px);
+    letter-spacing: -.5px;
+}
+
+.bb-library-heading p {
+    margin: 5px 0 0;
+    color: #708174;
+    font-size: 14px;
 }
 
 .bb-library-heading > span {
-    color: #78857c;
-    font-size: 13px;
+    flex: 0 0 auto;
+    padding: 7px 12px;
+    border: 1px solid #dce8dd;
+    border-radius: 999px;
+    background: #edf5ee;
+    color: #285d3b;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.bb-library-toolbar {
+    display: grid;
+    grid-template-columns: minmax(320px, .9fr) minmax(280px, 1.1fr);
+    gap: 14px;
+    margin-bottom: 18px;
 }
 
 .bb-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 18px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid #dce6dc;
+    border-radius: 15px;
+    background: #eaf1e9;
 }
 
 .bb-tab {
     display: flex;
     justify-content: center;
     align-items: center;
-    gap: 8px;
-    min-height: 58px;
-    border: 1px solid #e3e7e2;
-    border-radius: 40px;
-    background: white;
-    color: #5c665f;
-    font-size: 18px;
-    font-weight: 750;
+    gap: 9px;
+    min-width: 0;
+    min-height: 46px;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    background: transparent;
+    color: #53665a;
+    font-size: 14px;
+    font-weight: 700;
     cursor: pointer;
-    transition: background .2s, color .2s;
+    transition: background .2s, color .2s, box-shadow .2s;
 }
 
 .bb-tab.active {
-    background: var(--alakart-primary-green);
-    color: white;
-    border-color: var(--alakart-primary-green);
+    border-color: #174b2d;
+    background: #174b2d;
+    box-shadow: 0 3px 8px rgba(23, 75, 45, .2);
+    color: #fff;
+}
+
+.bb-tab:not(.active):hover {
+    background: rgba(255, 255, 255, .72);
+    color: #245c39;
+}
+
+.bb-search-field {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 11px;
+    padding: 0 15px;
+    border: 1px solid #d9e4da;
+    border-radius: 14px;
+    background: white;
+    color: #718075;
+    transition: border-color .2s, box-shadow .2s;
+}
+
+.bb-search-field:focus-within {
+    border-color: #83aa8a;
+    box-shadow: 0 0 0 3px rgba(66, 122, 76, .1);
+}
+
+.bb-search-field > svg {
+    flex: 0 0 auto;
 }
 
 .bb-search {
-    display: block;
     width: 100%;
-    height: 42px;
-    margin-bottom: 16px;
-    padding: 0 13px;
-    border: 1px solid #e0e6df;
-    border-radius: 12px;
-    background: white;
+    min-width: 0;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
     color: #203a2a;
     font-size: 14px;
 }
 
 .bb-search:focus {
-    outline: 2px solid #b6d8bd;
-    border-color: var(--alakart-primary-green);
+    outline: 0;
 }
 
 .bb-exercise-list {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
 }
 
 .bb-exercise-card {
     display: grid;
-    grid-template-columns: 70px minmax(0, 1fr) 140px;
+    grid-template-columns: 54px minmax(0, 1fr) 156px;
     align-items: center;
     gap: 16px;
-    padding: 18px 20px;
-    min-height: 148px;
-    background: white;
-    border: 1px solid #e8eae7;
-    border-radius: 25px;
-    box-shadow: 0 2px 5px #00000008;
+    padding: 15px 17px;
+    min-height: 120px;
+    border: 1px solid #dfe8df;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(31, 57, 39, .035);
+    transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+
+.bb-exercise-card:hover {
+    transform: translateY(-1px);
+    border-color: #c7ddca;
+    box-shadow: 0 8px 20px rgba(31, 57, 39, .07);
 }
 
 .bb-exercise-card.completed {
-    background: #fbfdfb;
+    border-color: #d4e4d7;
+    background: linear-gradient(110deg, #ffffff 40%, #f5faf6);
 }
 
 .bb-completion-icon {
-    width: 64px;
-    height: 64px;
     display: grid;
+    width: 48px;
+    height: 48px;
     place-items: center;
     border-radius: 50%;
-    background: #e1eaf1;
-    color: #24633a;
-    font-size: 32px;
-    box-shadow: 0 2px 5px #0000000b;
+    background: #f0f5ef;
+    color: #52705a;
 }
 
 .bb-completion-icon.done {
-    font-weight: 800;
+    background: #deeee0;
+    color: #1d6840;
 }
 
 .bb-exercise-details {
@@ -913,9 +1304,10 @@ const styles = `
 }
 
 .bb-exercise-details h3 {
-    margin: 0 0 8px;
+    margin: 0 0 9px;
     color: #1c3826;
-    font-size: clamp(18px, 2.1vw, 24px);
+    font-size: clamp(18px, 2vw, 22px);
+    font-weight: 700;
     line-height: 1.3;
     overflow-wrap: anywhere;
 }
@@ -924,22 +1316,39 @@ const styles = `
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
     color: #58625d;
-    font-size: 14px;
-    font-weight: 650;
+    font-size: 13px;
+    font-weight: 600;
 }
 
-.bb-meta-dot {
-    color: #a5aca6;
+.bb-exercise-meta > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.bb-meta-divider {
+    width: 1px;
+    height: 14px;
+    background: #d7e0d7;
+}
+
+.bb-exercise-meta svg {
+    color: #6f8874;
 }
 
 .bb-completed-label {
-    display: inline-block;
-    margin-top: 9px;
-    color: var(--alakart-primary-green);
-    font-size: 12px;
-    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 10px;
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: #e3f0e5;
+    color: #1c5b35;
+    font-size: 11px;
+    font-weight: 750;
 }
 
 .bb-video-thumb {
@@ -947,12 +1356,12 @@ const styles = `
     display: block;
     width: 100%;
     height: auto;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 16 / 9;
     padding: 0;
     overflow: hidden;
     border: 0;
-    border-radius: 18px;
-    background: #dce8df;
+    border-radius: 14px;
+    background: #dceadd;
     cursor: pointer;
 }
 
@@ -960,7 +1369,8 @@ const styles = `
     cursor: default;
 }
 
-.bb-video-thumb img {
+.bb-video-thumb img,
+.bb-video-thumb video {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -971,8 +1381,8 @@ const styles = `
     display: grid;
     place-items: center;
     height: 100%;
-    font-size: 36px;
-    background: linear-gradient(135deg, #e2efdf, #c8dfc9);
+    color: #356a46;
+    background: linear-gradient(135deg, #e4efe5, #c3dbc7);
 }
 
 .bb-play {
@@ -982,27 +1392,12 @@ const styles = `
     transform: translate(-50%, -50%);
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
-    color: white;
-    background: #10251db8;
-    padding-left: 3px;
-    font-size: 18px;
-}
-
-.bb-thumb-done {
-    position: absolute;
-    right: 8px;
-    top: 8px;
-    width: 25px;
-    height: 25px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: var(--alakart-primary-green);
-    color: white;
-    font-weight: 800;
+    background: rgba(255, 255, 255, .94);
+    color: #1d6840;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
 }
 
 .bb-state, .bb-empty {
@@ -1152,7 +1547,8 @@ const styles = `
     background: black;
 }
 
-.bb-session-video iframe {
+.bb-session-video iframe,
+.bb-session-video video {
     width: 100%;
     height: 100%;
     border: 0;
@@ -1328,30 +1724,45 @@ const styles = `
     }
 
     .bb-streak-card {
-        padding: 24px 26px 22px;
+        width: calc(100vw - 48px);
+        padding: 22px 24px 20px;
         margin-bottom: 28px;
     }
 
+    .bb-library {
+        width: calc(100vw - 48px);
+    }
+
+    .bb-streak-top {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+    }
+
+    .bb-streak-metrics {
+        margin-left: 80px;
+    }
+
+    .bb-week-marker {
+        width: 42px;
+        height: 42px;
+    }
+
     .bb-exercise-card {
-        grid-template-columns: 64px minmax(0, 1fr) 124px;
-        gap: 14px;
-        padding: 16px 18px;
-        min-height: 138px;
+        grid-template-columns: 48px minmax(0, 1fr) 140px;
+        gap: 13px;
+    }
+
+    .bb-library-toolbar {
+        grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
     }
 
     .bb-completion-icon {
-        width: 58px;
-        height: 58px;
-        font-size: 29px;
+        width: 44px;
+        height: 44px;
     }
 
     .bb-week {
         gap: 8px;
-    }
-
-    .bb-week-day {
-        width: 44px;
-        height: 44px;
     }
 
     .bb-session-page {
@@ -1370,42 +1781,88 @@ const styles = `
     }
 
     .bb-streak-card {
+        width: calc(100vw - 32px);
         padding: 19px 17px;
         border-radius: 24px;
         margin-bottom: 24px;
     }
 
-    .bb-flame {
+    .bb-library {
+        width: calc(100vw - 32px);
+    }
+
+    .bb-streak-top {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+    }
+
+    .bb-streak-heading {
+        gap: 12px;
+    }
+
+    .bb-breath-icon {
         width: 58px;
         height: 58px;
-        font-size: 26px;
+    }
+
+    .bb-streak-metrics {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-left: 0;
+    }
+
+    .bb-best {
+        min-width: 0;
+        font-size: 11px;
+        padding: 10px 12px;
     }
 
     .bb-best strong {
-        font-size: 21px;
+        gap: 3px;
+        font-size: 19px;
     }
 
-    .bb-streak-card h2 {
-        margin-top: 18px;
+    .bb-best small {
+        font-size: 10px;
+    }
+
+    .bb-streak-copy h2 {
+        margin-top: 5px;
         font-size: 22px;
     }
 
-    .bb-streak-card > p {
+    .bb-streak-copy p {
         font-size: 14px;
+    }
+
+    .bb-week-section {
+        margin-top: 16px;
+        padding: 14px 7px 12px;
     }
 
     .bb-week {
         gap: 4px;
-        margin-top: 17px;
     }
 
     .bb-week-day {
+        gap: 6px;
+    }
+
+    .bb-week-label {
+        font-size: 10px;
+    }
+
+    .bb-week-marker {
         width: 36px;
         height: 36px;
-        font-size: 12px;
+        border-radius: 50%;
+        font-size: 11px;
     }
 
     .bb-library-heading {
+        align-items: flex-start;
+        gap: 10px;
         margin-bottom: 14px;
     }
 
@@ -1413,20 +1870,38 @@ const styles = `
         font-size: 23px;
     }
 
+    .bb-library-heading p {
+        margin-top: 4px;
+        font-size: 12px;
+    }
+
+    .bb-library-heading > span {
+        padding: 6px 9px;
+        font-size: 11px;
+    }
+
+    .bb-library-toolbar {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+
     .bb-tabs {
-        gap: 8px;
-        margin-bottom: 16px;
+        gap: 3px;
     }
 
     .bb-tab {
-        min-height: 50px;
-        gap: 5px;
-        font-size: 15px;
+        min-height: 44px;
+        gap: 6px;
+        font-size: 13px;
+    }
+
+    .bb-search-field {
+        min-height: 44px;
     }
 
     .bb-search {
-        height: 40px;
-        margin-bottom: 14px;
+        height: 42px;
         font-size: 13px;
     }
 
@@ -1435,17 +1910,16 @@ const styles = `
     }
 
     .bb-exercise-card {
-        grid-template-columns: 48px minmax(0, 1fr) 96px;
+        grid-template-columns: 42px minmax(0, 1fr) 88px;
         gap: 10px;
-        min-height: 120px;
-        padding: 14px 11px;
-        border-radius: 21px;
+        min-height: 104px;
+        padding: 12px 11px;
+        border-radius: 17px;
     }
 
     .bb-completion-icon {
-        width: 46px;
-        height: 46px;
-        font-size: 26px;
+        width: 40px;
+        height: 40px;
     }
 
     .bb-exercise-details h3 {
@@ -1456,6 +1930,12 @@ const styles = `
     .bb-exercise-meta {
         gap: 4px;
         font-size: 11px;
+    }
+
+    .bb-completed-label {
+        margin-top: 7px;
+        padding: 4px 7px;
+        font-size: 10px;
     }
 
     .bb-video-thumb {
@@ -1545,16 +2025,15 @@ const styles = `
 
 @media (max-width: 380px) {
     .bb-exercise-card {
-        grid-template-columns: 40px minmax(0, 1fr) 72px;
-        gap: 7px;
-        padding: 11px 8px;
-        min-height: 108px;
+        grid-template-columns: 36px minmax(0, 1fr) 66px;
+        gap: 6px;
+        padding: 10px 8px;
+        min-height: 96px;
     }
 
     .bb-completion-icon {
-        width: 38px;
-        height: 38px;
-        font-size: 22px;
+        width: 34px;
+        height: 34px;
     }
 
     .bb-exercise-details h3 {
@@ -1563,6 +2042,10 @@ const styles = `
 
     .bb-exercise-meta {
         font-size: 10px;
+    }
+
+    .bb-video-thumb {
+        border-radius: 10px;
     }
 }
 `;

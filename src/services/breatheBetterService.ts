@@ -102,12 +102,52 @@ export async function getCompletedExerciseIds(
   );
 }
 
+// Fetch completion dates for the signed-in user's streak and weekly activity.
+export async function getExerciseCompletionDates(): Promise<string[]> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    console.error("Failed to get user for practice history:", authError.message);
+    throw new Error(authError.message);
+  }
+
+  if (!user) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from("exercise_completions")
+    .select("completed_at")
+    .eq("user_id", user.id)
+    .not("completed_at", "is", null)
+    .order("completed_at", { ascending: true });
+
+  if (error) {
+    console.error("Failed to fetch practice history:", error.message);
+    throw new Error(error.message);
+  }
+
+  return (data ?? []).map((completion) => {
+    if (
+      typeof completion.completed_at !== "string" ||
+      Number.isNaN(Date.parse(completion.completed_at))
+    ) {
+      throw new Error("A saved practice has an invalid completion date.");
+    }
+
+    return completion.completed_at;
+  });
+}
+
 // Save completion after the session is genuinely completed.
 export async function markExerciseCompleted(params: {
   exerciseId: string;
   startedAt: string;
   durationSeconds: number;
-}): Promise<void> {
+}): Promise<string> {
   const {
     data: { user },
     error: authError,
@@ -141,7 +181,7 @@ export async function markExerciseCompleted(params: {
   // Do not create another completed record for a locked exercise.
   const { data: existing, error: existingError } = await supabase
     .from("exercise_completions")
-    .select("id")
+    .select("completed_at")
     .eq("user_id", user.id)
     .eq("exercise_id", params.exerciseId)
     .not("completed_at", "is", null)
@@ -152,16 +192,21 @@ export async function markExerciseCompleted(params: {
   }
 
   if (existing && existing.length > 0) {
-    return;
+    const completedAt = existing[0].completed_at;
+    if (!completedAt) {
+      throw new Error("Saved completion record is missing its completion time.");
+    }
+    return completedAt;
   }
 
+  const completedAt = new Date().toISOString();
   const { error } = await supabase
     .from("exercise_completions")
     .insert({
       user_id: user.id,
       exercise_id: params.exerciseId,
       started_at: startedAtDate.toISOString(),
-      completed_at: new Date().toISOString(),
+      completed_at: completedAt,
       duration_seconds: Math.round(params.durationSeconds),
     });
 
@@ -169,4 +214,6 @@ export async function markExerciseCompleted(params: {
     console.error("Failed to save completion:", error.message);
     throw new Error(error.message);
   }
+
+  return completedAt;
 }

@@ -92,6 +92,27 @@ export interface BookingTest {
   test_status: string;
 }
 
+const pendingPatientLabBookings = new Map<string, Promise<LabBooking[]>>();
+const pendingBookingReports = new Map<string, Promise<LabReport[]>>();
+
+function sharePendingRequest<T>(
+  requests: Map<string, Promise<T>>,
+  key: string,
+  fetcher: () => Promise<T>,
+): Promise<T> {
+  const pendingRequest = requests.get(key);
+  if (pendingRequest) return pendingRequest;
+
+  let sharedRequest: Promise<T>;
+  sharedRequest = fetcher().finally(() => {
+    if (requests.get(key) === sharedRequest) {
+      requests.delete(key);
+    }
+  });
+  requests.set(key, sharedRequest);
+  return sharedRequest;
+}
+
 // Approved labs
 export async function getApprovedLabs(): Promise<Lab[]> {
   const { data, error } = await supabase
@@ -243,14 +264,20 @@ export async function createLabBooking(params: {
 export async function getPatientLabBookings(
   patientId: string
 ): Promise<LabBooking[]> {
-  const { data, error } = await supabase
-    .from('lab_bookings')
-    .select('*')
-    .eq('patient_id', patientId)
-    .order('booking_date', { ascending: false });
+  return sharePendingRequest(
+    pendingPatientLabBookings,
+    patientId,
+    async () => {
+      const { data, error } = await supabase
+        .from('lab_bookings')
+        .select('*')
+        .eq('patient_id', patientId)
+        .order('booking_date', { ascending: false });
 
-  if (error) throw error;
-  return (data || []) as LabBooking[];
+      if (error) throw error;
+      return (data || []) as LabBooking[];
+    },
+  );
 }
 
 // Tests for a booking
@@ -289,14 +316,21 @@ export async function getBookingReports(
 ): Promise<LabReport[]> {
   if (!bookingIds.length) return [];
 
-  const { data, error } = await supabase
-    .from('lab_reports')
-    .select('*')
-    .in('booking_id', bookingIds)
-    .eq('report_status', 'published');
+  const requestKey = [...new Set(bookingIds)].sort().join("|");
+  return sharePendingRequest(
+    pendingBookingReports,
+    requestKey,
+    async () => {
+      const { data, error } = await supabase
+        .from('lab_reports')
+        .select('*')
+        .in('booking_id', bookingIds)
+        .eq('report_status', 'published');
 
-  if (error) throw error;
-  return (data || []) as LabReport[];
+      if (error) throw error;
+      return (data || []) as LabReport[];
+    },
+  );
 }
 
 // Open a private report using a temporary signed URL
