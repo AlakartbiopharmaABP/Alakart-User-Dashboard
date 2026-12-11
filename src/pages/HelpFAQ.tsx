@@ -112,11 +112,11 @@ export default function HelpFAQ() {
           min-height: 100vh;
           background: #edf4ef;
           color: #17352a;
-          padding: 0 24px 64px;
+          padding: 0 clamp(16px, 2.4vw, 30px) 48px;
         }
         .help-header {
-          width: min(100%, 800px);
-          min-height: 120px;
+          width: min(100%, 1180px);
+          min-height: 88px;
           margin: 0 auto;
           display: flex;
           align-items: center;
@@ -127,20 +127,21 @@ export default function HelpFAQ() {
         .help-header h1 {
           margin: 0;
           color: #102e1d;
-          font-size: clamp(24px, 4vw, 34px);
+          font-size: clamp(26px, 3vw, 34px);
           font-weight: 750;
           letter-spacing: -.7px;
           text-align: center;
         }
         .help-back {
-          width: 56px;
-          height: 56px;
+          width: 46px;
+          height: 46px;
           position: absolute;
           left: 0;
           display: grid;
           place-items: center;
           border: 0;
-          border-radius: 20px;
+          border: 1px solid #e1e8df;
+          border-radius: 14px;
           background: white;
           color: #17352a;
           box-shadow: 0 2px 6px rgba(20, 50, 34, .12);
@@ -152,115 +153,127 @@ export default function HelpFAQ() {
         }
         .help-hero {
           display: flex;
-          flex-direction: column;
+          width: min(100%, 1000px);
           align-items: center;
-          gap: 20px;
-          margin: 48px auto 44px;
-          text-align: center;
+          gap: 14px;
+          margin: 22px auto 18px;
+          padding: 20px 24px;
+          border: 1px solid #dfe9e2;
+          border-radius: 18px;
+          background: linear-gradient(120deg, #fff, #f3f8f4);
+          box-shadow: 0 5px 16px rgba(25, 61, 39, .045);
         }
         .help-hero-icon {
-          width: 80px;
-          height: 80px;
+          width: 52px;
+          height: 52px;
+          flex: 0 0 52px;
           display: grid;
           place-items: center;
-          border-radius: 50%;
-          background: #dceade;
+          border-radius: 15px;
+          background: #eaf5ee;
           color: #17652a;
+        }
+        .help-hero-icon svg {
+          width: 28px;
+          height: 28px;
         }
         .help-hero h2 {
           margin: 0;
           color: #17352a;
-          font-size: clamp(25px, 4vw, 34px);
+          font-size: clamp(20px, 2.5vw, 24px);
           font-weight: 750;
           letter-spacing: -.5px;
         }
         .help-content {
-          width: min(100%, 800px);
+          width: min(100%, 1000px);
           margin: 0 auto;
         }
         .help-card {
-          margin: 0 0 28px;
-          padding: 30px 40px;
-          border-radius: 48px;
+          margin: 0 0 12px;
+          padding: 22px 24px;
+          border: 1px solid #e2eae4;
+          border-radius: 17px;
           background: white;
-          box-shadow: 0 4px 18px rgba(25, 61, 39, .04);
+          box-shadow: 0 4px 14px rgba(25, 61, 39, .045);
         }
         .help-question {
           display: flex;
-          align-items: flex-start;
-          gap: 22px;
+          align-items: center;
+          gap: 12px;
         }
         .help-question-icon {
-          width: 48px;
-          height: 48px;
+          width: 34px;
+          height: 34px;
           flex: 0 0 auto;
           display: grid;
           place-items: center;
-          border-radius: 50%;
-          background: #edf4ef;
+          border-radius: 11px;
+          background: #eaf5ee;
           color: #17652a;
-          font-size: 24px;
+          font-size: 17px;
           font-weight: 800;
         }
         .help-question h3 {
           margin: 0;
-          padding-top: 3px;
           color: #17352a;
-          font-size: clamp(20px, 2.8vw, 27px);
+          font-size: clamp(16px, 2vw, 18px);
           font-weight: 750;
-          line-height: 1.35;
+          line-height: 1.4;
         }
         .help-answer {
-          margin: 24px 0 0 70px;
-          padding-top: 22px;
+          margin: 13px 0 0 46px;
+          padding-top: 12px;
           border-top: 1px solid #e4e9e5;
         }
         .help-answer p {
           margin: 0;
           color: #5c7063;
-          font-size: clamp(17px, 2.2vw, 21px);
+          font-size: 14px;
           line-height: 1.6;
           overflow-wrap: anywhere;
         }
         .help-support-card {
-          width: min(100%, 800px);
-          margin: 48px auto 0;
-          padding: 44px 48px;
-          border-radius: 44px;
-          background: #cbe9ce;
+          width: min(100%, 1000px);
+          margin: 22px auto 0;
+          padding: 26px 30px;
+          border: 1px solid #d5e7d8;
+          border-radius: 18px;
+          background: linear-gradient(120deg, #e5f2e7, #f1f8f2);
           color: #17352a;
           text-align: center;
         }
         .help-support-icon {
+          width: 38px;
+          height: 38px;
           color: #17652a;
         }
         .help-support-card h2 {
-          margin: 24px 0 18px;
+          margin: 8px 0 8px;
           color: #17652a;
-          font-size: clamp(24px, 3.5vw, 30px);
+          font-size: 21px;
           font-weight: 750;
         }
         .help-support-card p {
-          max-width: 620px;
+          max-width: 720px;
           margin: 0 auto;
-          font-size: clamp(17px, 2.2vw, 21px);
+          font-size: 14px;
           line-height: 1.55;
         }
         .help-support-card button {
-          min-height: 56px;
-          margin-top: 28px;
-          padding: 0 34px;
-          border: 2px solid #17652a;
-          border-radius: 999px;
-          background: transparent;
-          color: #17652a;
+          min-height: 44px;
+          margin-top: 16px;
+          padding: 0 20px;
+          border: 1px solid #17652a;
+          border-radius: 12px;
+          background: #17652a;
+          color: white;
           font: inherit;
-          font-size: 18px;
+          font-size: 14px;
           font-weight: 700;
           cursor: pointer;
         }
         .help-support-card button:hover {
-          background: rgba(255, 255, 255, .4);
+          background: #0c4220;
         }
         .help-support-card button:focus-visible {
           outline: 3px solid #17652a;
@@ -268,38 +281,41 @@ export default function HelpFAQ() {
         }
         @media (max-width: 600px) {
           .help-page {
-            padding: 0 20px 40px;
+            padding: 0 16px 40px;
           }
           .help-header {
-            min-height: 152px;
-            padding-top: 32px;
+            min-height: 76px;
           }
           .help-hero {
-            margin: 40px auto 42px;
+            gap: 11px;
+            margin: 18px auto 14px;
+            padding: 16px;
+            border-radius: 15px;
           }
           .help-card {
-            padding: 28px 22px;
-            border-radius: 40px;
+            padding: 17px;
+            border-radius: 15px;
           }
           .help-question {
-            gap: 16px;
+            gap: 10px;
           }
           .help-question-icon {
-            width: 44px;
-            height: 44px;
-            font-size: 22px;
+            width: 32px;
+            height: 32px;
+            flex-basis: 32px;
+            font-size: 16px;
           }
           .help-answer {
-            margin-left: 60px;
-            padding-top: 18px;
+            margin-left: 42px;
+            padding-top: 11px;
           }
           .help-support-card {
-            margin-top: 40px;
-            padding: 36px 24px;
-            border-radius: 36px;
+            margin-top: 16px;
+            padding: 20px 17px;
+            border-radius: 16px;
           }
           .help-support-card button {
-            padding: 0 28px;
+            padding: 0 18px;
           }
         }
         @media (max-width: 390px) {
@@ -308,25 +324,18 @@ export default function HelpFAQ() {
             padding-left: 14px;
           }
           .help-header h1 {
-            font-size: 23px;
+            font-size: 21px;
           }
           .help-back {
-            width: 48px;
-            height: 48px;
+            width: 40px;
+            height: 40px;
           }
           .help-card {
-            padding: 24px 18px;
-            border-radius: 34px;
-          }
-          .help-question {
-            gap: 12px;
+            padding: 15px;
+            border-radius: 14px;
           }
           .help-answer {
-            margin-left: 54px;
-          }
-          .help-support-card {
-            padding-right: 20px;
-            padding-left: 20px;
+            margin-left: 42px;
           }
         }
       `}</style>

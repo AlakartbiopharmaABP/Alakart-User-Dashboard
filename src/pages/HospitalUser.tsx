@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import hospitalsHeroImage from "../assets/landing-service-hospitals.webp";
 import {
   Activity,
   ArrowLeft,
@@ -258,32 +259,117 @@ const PREMIUM_HOSPITAL_STYLES = `
   --hu-ink: #1c2f35;
   --hu-muted: #687a7b;
   --hu-border: #e3ebe8;
-  padding: clamp(20px, 3vw, 36px) clamp(16px, 3vw, 30px) 48px;
+  padding: 28px 24px 48px;
   color: var(--hu-ink);
   background: #f5f8f7;
   font-family: Inter, "Segoe UI", Arial, sans-serif;
 }
 
-.hu-page .hu-container { max-width: 1240px; }
-.hu-page .hu-hero {
-  padding: clamp(28px, 5vw, 52px);
+.hu-page .hu-container { max-width: 1280px; }
+.hu-page .hu-booking {
+  margin: 0 auto 28px;
+  padding: clamp(18px, 2.4vw, 30px);
+  border: 1px solid #dfe9e3;
+  border-radius: 24px;
+  background: linear-gradient(145deg, #fff 0%, #f5f9f6 100%);
+  box-shadow: 0 12px 32px rgba(20, 70, 43, .055);
+}
+.hu-page .hu-booking-top {
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e4ece6;
+}
+.hu-page-header {
+  display: grid;
+  min-height: 60px;
+  grid-template-columns: 60px minmax(0, 1fr) 60px;
+  align-items: center;
+  gap: 16px;
+  margin: 8px 0 34px;
+}
+.hu-page-header h1 {
+  justify-self: center;
+  margin: 0;
+  color: #173d2b;
+  font-size: clamp(24px, 2.4vw, 34px);
+  font-weight: 850;
+  letter-spacing: -1px;
+  text-align: center;
+}
+.hu-page .hu-page-header-back {
+  display: grid;
+  width: 60px;
+  height: 60px;
+  place-items: center;
+  border: 1px solid #e4ece6;
+  border-radius: 24px;
+  background: #fff;
+  color: #173d2b;
+  box-shadow: 0 4px 12px rgba(20, 70, 43, .08);
+  cursor: pointer;
+  transition: background .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+.hu-page .hu-page-header-back:hover { transform: translateY(-1px); background: #f7fbf8; box-shadow: 0 7px 16px rgba(20, 70, 43, .11); }
+.hu-page .hu-page-header-back:focus-visible,
+.hu-page .hu-page-header-appointments:focus-visible { outline: 3px solid #bde8cc; outline-offset: 3px; }
+.hu-page .hu-page-header .hu-page-header-appointments {
+  display: grid;
+  width: 60px;
+  min-width: 60px;
+  height: 60px;
+  place-items: center;
+  padding: 0;
   border: 0;
-  border-radius: 22px;
-  background: var(--hu-green-dark);
-  box-shadow: 0 12px 30px rgba(12, 73, 57, .12);
+  border-radius: 50%;
+  background: #dce3de;
+  color: #193b29;
+  box-shadow: 0 2px 5px #173b2810;
+}
+.hu-page .hu-page-header-appointments:hover { transform: translateY(-1px); background: #d2ddd5; box-shadow: 0 5px 12px rgba(20, 70, 43, .12); }
+.hu-page .hu-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 430px;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 0 42px;
+  padding: 48px;
+  border: 1px solid #dfe9e1;
+  border-radius: 28px;
+  background: #173d2b;
+  box-shadow: 0 18px 42px rgba(27, 62, 42, .12);
+}
+.hu-page .hu-hero:before,
+.hu-page .hu-hero:after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+}
+.hu-page .hu-hero:before {
+  background-image: url(${hospitalsHeroImage});
+  background-position: center 24%;
+  background-size: cover;
 }
 .hu-page .hu-hero:after {
-  border-color: rgba(255, 255, 255, .09);
-  box-shadow: 0 0 0 28px rgba(255, 255, 255, .025), 0 0 0 58px rgba(255, 255, 255, .018);
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: linear-gradient(90deg, rgba(10, 43, 29, .96) 0%, rgba(12, 49, 33, .9) 42%, rgba(14, 53, 36, .55) 70%, rgba(14, 53, 36, .18) 100%);
 }
 .hu-page .hu-eyebrow { color: #c9e8d9; letter-spacing: 1.3px; }
 .hu-page .hu-hero h1 {
-  max-width: 620px;
-  margin: 20px 0 10px;
-  font-size: clamp(32px, 4vw, 46px);
-  letter-spacing: -1.2px;
+  max-width: 700px;
+  margin: 12px 0 10px;
+  font-size: clamp(32px, 4vw, 48px);
+  font-weight: 760;
+  letter-spacing: -1.6px;
+  line-height: 1.08;
 }
-.hu-page .hu-hero p { max-width: 570px; font-size: 15px; color: #d7e8e1; }
+.hu-page .hu-hero p { max-width: 620px; font-size: 15px; color: rgba(255, 255, 255, .88); }
 .hu-page .hu-appointments-button {
   width: 48px;
   height: 48px;
@@ -292,13 +378,67 @@ const PREMIUM_HOSPITAL_STYLES = `
   background: #f2faf6;
 }
 .hu-page .hu-search-wrap {
-  max-width: 680px;
-  margin-top: 28px;
-  border-color: rgba(255, 255, 255, .55);
-  border-radius: 12px;
-  box-shadow: 0 5px 16px rgba(0, 0, 0, .1);
+  width: 100%;
+  max-width: 800px;
+  margin-top: 24px;
+  padding: 8px 14px;
+  border-color: rgba(255, 255, 255, .6);
+  border-radius: 17px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .17);
 }
-.hu-page .hu-search-wrap input { padding: 17px 0; }
+.hu-page .hu-search-wrap input { min-height: 50px; padding: 14px 0; }
+.hu-page .hu-search-wrap > svg { flex: 0 0 auto; color: #538166; }
+@media (max-width: 900px) {
+  .hu-page .hu-hero { min-height: 400px; padding: 36px; }
+}
+@media (max-width: 760px) {
+  .hu-page { padding: 20px 15px 36px; }
+  .hu-page-header {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    min-height: 44px;
+    gap: 12px;
+    margin: 0 0 25px;
+  }
+  .hu-page-header h1 { font-size: 24px; }
+  .hu-page .hu-page-header-back { width: 44px; height: 44px; border-radius: 15px; }
+  .hu-page .hu-page-header .hu-page-header-appointments { width: 44px; min-width: 44px; height: 44px; }
+}
+@media (max-width: 620px) {
+  .hu-page .hu-booking { padding: 15px; border-radius: 18px; }
+  .hu-page .hu-booking-top { padding-bottom: 15px; }
+  .hu-page-header {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    min-height: 44px;
+    gap: 12px;
+    margin: 0 0 25px;
+  }
+  .hu-page .hu-hero {
+    min-height: 430px;
+    align-items: flex-start;
+    margin: 0 0 32px;
+    padding: 30px 20px;
+    border-radius: 20px;
+  }
+  .hu-page .hu-hero:before { background-position: 62% center; }
+  .hu-page .hu-hero:after {
+    background: linear-gradient(90deg, rgba(10, 43, 29, .94), rgba(12, 49, 33, .82) 75%, rgba(14, 53, 36, .58));
+  }
+  .hu-page .hu-hero h1 { font-size: clamp(30px, 9vw, 39px); letter-spacing: -1.1px; }
+  .hu-page .hu-hero p { font-size: 13px; }
+  .hu-page .hu-search-wrap { margin-top: 20px; padding: 8px 12px; border-radius: 14px; }
+  .hu-page .hu-search-wrap input { min-height: 45px; padding: 11px 0; }
+}
+@media (max-width: 560px) {
+  .hu-page-header {
+    grid-template-columns: 38px minmax(0, 1fr) 38px;
+    min-height: 38px;
+    gap: 8px;
+    margin-bottom: 25px;
+  }
+  .hu-page-header h1 { font-size: 19px; letter-spacing: -.35px; }
+  .hu-page .hu-page-header-back { width: 38px; height: 38px; border-radius: 12px; }
+  .hu-page .hu-page-header .hu-page-header-appointments { width: 38px; min-width: 38px; height: 38px; border-radius: 50%; }
+}
 .hu-page .hu-directory-filters {
   display: flex;
   flex-wrap: wrap;
@@ -382,14 +522,25 @@ const PREMIUM_HOSPITAL_STYLES = `
   border-color: #b8d7c7;
   box-shadow: 0 12px 28px rgba(20, 54, 44, .09);
 }
+.hu-page .hu-card {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  border-radius: 18px;
+  box-shadow: 0 4px 14px rgba(20, 70, 43, .035);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.hu-page .hu-card:hover { transform: translateY(-2px); border-color: #d3e6d8; box-shadow: 0 10px 23px rgba(25, 64, 39, .075); }
 .hu-page .hu-card-image,
 .hu-page .hu-image-placeholder { height: 205px; }
+.hu-page .hu-card-image { object-position: center; }
 .hu-page .hu-image-placeholder { background: #eaf3ef; color: var(--hu-green); }
-.hu-page .hu-card-body { padding: 19px; }
+.hu-page .hu-card-body { display: flex; flex: 1; flex-direction: column; padding: 20px; }
 .hu-page .hu-card h3 {
   margin-top: 7px;
   color: var(--hu-ink);
   font-size: 18px;
+  line-height: 1.4;
   letter-spacing: -.2px;
 }
 .hu-page .hu-type,
@@ -399,6 +550,7 @@ const PREMIUM_HOSPITAL_STYLES = `
 .hu-page .hu-tag { background: var(--hu-mint); color: var(--hu-green); }
 .hu-page .hu-tag.warning { background: #fff3e7; color: #8a5a22; }
 .hu-page .hu-btn { border-radius: 10px; background: var(--hu-green); font-weight: 700; }
+.hu-page .hu-card .hu-btn { margin-top: auto; }
 .hu-page .hu-btn:hover { background: var(--hu-green-dark); }
 .hu-page .hu-btn.secondary { color: var(--hu-green); background: var(--hu-mint); }
 .hu-page .hu-btn.secondary:hover { background: #dceee4; }
@@ -698,7 +850,6 @@ export default function HospitalUser() {
         if (isCurrent) setPatientProfileLoading(false);
       }
     }
-
     void loadPatientProfile();
     return () => {
       isCurrent = false;
@@ -2369,37 +2520,37 @@ export default function HospitalUser() {
           </>
         ) : (
           <>
+            <header className="hu-page-header">
+              <button
+                type="button"
+                className="hu-page-header-back"
+                aria-label="Back to Clinics & Providers"
+                title="Back"
+                onClick={() => navigate("/clinics")}
+              >
+                <ArrowLeft size={20} aria-hidden="true" />
+              </button>
+              <h1>Hospitals</h1>
+              <button
+                type="button"
+                className="hu-appointments-button hu-page-header-appointments"
+                title="My Appointments"
+                aria-label="My Appointments"
+                onClick={() => setShowAppointments(true)}
+              >
+                <CalendarDays size={20} aria-hidden="true" />
+              </button>
+            </header>
+
             <div className="hu-hero">
-              <div className="hu-hero-top">
-                <div className="hu-hero-leading">
-                  <button
-                    type="button"
-                    className="hu-hero-back"
-                    aria-label="Back to Clinics & Providers"
-                    title="Back"
-                    onClick={() => navigate("/clinics")}
-                  >
-                    <ArrowLeft size={20} />
-                  </button>
-                  <span className="hu-eyebrow"><ShieldCheck size={15} /> Trusted Healthcare Network</span>
-                </div>
-                <button
-                  type="button"
-                  className="hu-appointments-button"
-                  title="My Appointments"
-                  aria-label="My Appointments"
-                  onClick={() => setShowAppointments(true)}
-                >
-                  <CalendarCheck size={21} />
-                </button>
-              </div>
-              <h1>Find Hospitals</h1>
-              <p>Explore approved hospitals, facilities, departments and doctors available on Alakart.</p>
+              <span className="hu-eyebrow"><ShieldCheck size={15} aria-hidden="true" /> Trusted Healthcare Network</span>
+              <h1>Find the Right Hospital for Your Healthcare Needs</h1>
+              <p>Discover trusted hospitals, explore departments, and connect with experienced doctors.</p>
               <div className="hu-search-wrap">
-                <Search size={20} />
+                <Search size={20} aria-hidden="true" />
                 <input
                   type="search"
-                  placeholder="Search name, city, district, state or hospital type..."
+                  placeholder="Search hospitals, locations, departments..."
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   aria-label="Search hospitals"

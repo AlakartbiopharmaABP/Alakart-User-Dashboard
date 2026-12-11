@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowDown,
   Activity,
   BookOpenCheck,
   CalendarDays,
@@ -11,14 +12,15 @@ import {
   FlaskConical,
   FolderOpen,
   Heart,
-  LockKeyhole,
   Search,
   ShieldCheck,
   Star,
   Syringe,
+  Upload,
   type LucideIcon,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
+import healthVaultHeroImage from "../assets/health-vault-hero-desk.jpg";
 import { getCurrentUser } from "../services/homeService";
 import {
   getBookingReports,
@@ -339,18 +341,6 @@ export default function Vault() {
           font-size: 15px;
         }
 
-        .vault-hero-icon {
-          flex-shrink: 0;
-          width: 112px;
-          height: 112px;
-          border-radius: 30px;
-          background: rgba(255,255,255,.13);
-          display: grid;
-          place-items: center;
-          font-size: 54px;
-          border: 1px solid rgba(255,255,255,.2);
-        }
-
         .vault-stats {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -638,10 +628,6 @@ export default function Vault() {
             padding: 25px 20px;
           }
 
-          .vault-hero-icon {
-            display: none;
-          }
-
           .vault-stats {
             gap: 10px;
             margin: 16px 0 28px;
@@ -691,37 +677,190 @@ export default function Vault() {
           font-family: Inter, "Segoe UI", Arial, sans-serif;
         }
         .vault-container {
-          width: min(1180px, calc(100% - 40px));
+          width: min(1256px, calc(100vw - 64px));
           padding: 28px 0 48px;
         }
         .vault-hero {
-          min-height: 180px;
-          padding: clamp(24px, 3vw, 38px);
-          border: 1px solid #dcebe1;
-          border-radius: 22px;
-          background:
-            radial-gradient(circle at 88% 18%, rgba(147, 203, 165, .24), transparent 25%),
-            linear-gradient(120deg, #f8fcf9 0%, #e8f4ec 100%);
-          color: #173a2b;
-          box-shadow: 0 14px 32px rgba(28, 78, 47, .06);
+          position: relative;
+          isolation: isolate;
+          display: grid;
+          grid-template-columns: minmax(0, 1.12fr) minmax(310px, .88fr);
+          align-items: stretch;
+          gap: 26px;
+          width: min(1256px, calc(100vw - 64px));
+          min-height: 400px;
+          margin: 0 0 30px 50%;
+          padding: 22px;
+          transform: translateX(-50%);
+          overflow: hidden;
+          border: 1px solid rgba(255, 255, 255, .18);
+          border-radius: 24px;
+          background-color: #173b29;
+          color: #fff;
+          box-shadow: 0 16px 38px rgba(22, 68, 42, .16);
         }
-        .vault-hero-content { max-width: 720px; position: relative; z-index: 1; }
+        .vault-hero::before,
+        .vault-hero::after {
+          position: absolute;
+          inset: 0;
+          content: "";
+          pointer-events: none;
+        }
+        .vault-hero::before {
+          z-index: 0;
+          background-image: url(${healthVaultHeroImage});
+          background-position: center 65%;
+          background-size: cover;
+        }
+        .vault-hero::after {
+          z-index: 1;
+          background: linear-gradient(
+            90deg,
+            rgba(8, 39, 25, .95) 0%,
+            rgba(9, 43, 27, .9) 36%,
+            rgba(12, 48, 30, .44) 60%,
+            rgba(10, 39, 24, .1) 100%
+          );
+        }
+        .vault-hero-content {
+          position: relative;
+          z-index: 2;
+          display: flex;
+          max-width: 620px;
+          flex-direction: column;
+          justify-content: center;
+          padding: 30px 18px 30px 32px;
+        }
         .vault-eyebrow {
-          display: inline-flex; align-items: center; gap: 7px; color: var(--alakart-primary-green);
-          font-size: 11px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase;
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          color: rgba(255, 255, 255, .88);
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: 1.8px;
+          text-transform: uppercase;
         }
         .vault-hero h1 {
-          margin: 10px 0 8px; color: #123d2b;
-          font-size: clamp(29px, 3.6vw, 40px); letter-spacing: -1.4px;
+          margin: 15px 0 12px;
+          color: #fff;
+          font-size: clamp(38px, 4.2vw, 53px);
+          font-weight: 760;
+          letter-spacing: -2px;
+          line-height: .98;
         }
-        .vault-hero p { max-width: 570px; margin: 0; color: #61796a; line-height: 1.65; font-size: 14px; }
-        .vault-hero-icon {
-          position: absolute; right: clamp(28px, 7vw, 94px); top: 50%; transform: translateY(-50%);
-          width: 100px; height: 100px; border: 1px solid #d0e6d7; border-radius: 30px;
-          background: rgba(255,255,255,.72); color: var(--alakart-primary-green); font-size: 0;
-          display: grid; place-items: center;
+        .vault-hero p {
+          max-width: 570px;
+          margin: 0;
+          color: rgba(255, 255, 255, .9);
+          font-size: 15px;
+          line-height: 1.7;
         }
-        .vault-hero-icon svg { width: 50px; height: 50px; stroke-width: 1.5; }
+        .vault-hero-actions {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 12px;
+          margin-top: 23px;
+        }
+        .vault-hero-primary,
+        .vault-hero-secondary {
+          display: inline-flex;
+          min-height: 48px;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          padding: 0 18px;
+          border: 1px solid transparent;
+          border-radius: 999px;
+          font: inherit;
+          font-size: 13px;
+          font-weight: 750;
+          text-decoration: none;
+          transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+        }
+        .vault-hero-primary {
+          background: #fff;
+          box-shadow: 0 8px 18px rgba(0, 0, 0, .16);
+          color: #173b29;
+          cursor: pointer;
+        }
+        .vault-hero-primary:hover {
+          transform: translateY(-2px);
+          background: #edf5ed;
+          box-shadow: 0 11px 22px rgba(0, 0, 0, .2);
+        }
+        .vault-hero-secondary {
+          border-color: rgba(255, 255, 255, .72);
+          background: rgba(255, 255, 255, .1);
+          color: #fff;
+          cursor: not-allowed;
+          opacity: .68;
+        }
+        .vault-hero-primary:focus-visible,
+        .vault-hero-secondary:focus-visible {
+          outline: 3px solid #fff;
+          outline-offset: 3px;
+        }
+        @media (max-width: 1000px) {
+          .vault-container { width: calc(100vw - 48px); }
+          .vault-hero {
+            width: calc(100vw - 48px);
+            grid-template-columns: minmax(0, 1.05fr) minmax(280px, .95fr);
+            min-height: 380px;
+            gap: 18px;
+            padding: 17px;
+          }
+          .vault-hero-content { padding: 24px 12px 24px 21px; }
+          .vault-hero::before { background-position: center 65%; }
+          .vault-hero::after {
+            background: linear-gradient(
+              90deg,
+              rgba(8, 39, 25, .94) 0%,
+              rgba(9, 43, 27, .86) 40%,
+              rgba(12, 48, 30, .5) 70%,
+              rgba(10, 39, 24, .2) 100%
+            );
+          }
+        }
+        @media (max-width: 650px) {
+          .vault-hero {
+            width: calc(100vw - 32px);
+            grid-template-columns: minmax(0, 1fr);
+            align-items: stretch;
+            min-height: auto;
+            gap: 14px;
+            margin-bottom: 22px;
+            padding: 14px;
+            border-radius: 20px;
+          }
+          .vault-hero::before { background-position: 25% 50%; }
+          .vault-hero::after {
+            background: linear-gradient(
+              90deg,
+              rgba(8, 39, 25, .94) 0%,
+              rgba(9, 43, 27, .82) 62%,
+              rgba(10, 39, 24, .38) 100%
+            );
+          }
+          .vault-hero-content {
+            max-width: clamp(220px, 60%, 420px);
+            padding: 18px 10px 20px;
+          }
+          .vault-hero h1 {
+            margin: 12px 0 10px;
+            font-size: clamp(34px, 9.5vw, 45px);
+            letter-spacing: -1.2px;
+          }
+          .vault-hero p { max-width: 100%; font-size: 13px; }
+          .vault-hero-actions { gap: 9px; margin-top: 18px; }
+          .vault-hero-primary,
+          .vault-hero-secondary {
+            min-height: 42px;
+            padding: 0 13px;
+            font-size: 11px;
+          }
+        }
         .vault-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0 26px; }
         .vault-stat {
           min-height: 82px; padding: 16px 18px; border: 1px solid #e3ebe5; border-radius: 16px;
@@ -735,8 +874,12 @@ export default function Vault() {
         .vault-stat-icon.categories { color: var(--alakart-primary-green); background: #e8f4f1; }
         .vault-stat strong { color: #183c2c; font-size: 25px; }
         .vault-stat span { color: #728078; font-size: 12px; }
-        .vault-records { margin-top: 4px; }
-        .vault-section-heading { margin: 0 0 16px; align-items: center; }
+        .vault-records {
+          margin-top: 8px; padding: 22px; border: 1px solid #e1ebe4; border-radius: 22px;
+          background: linear-gradient(180deg, #f9fcfa 0%, #f4f9f5 100%);
+          box-shadow: 0 12px 28px rgba(25,64,39,.045);
+        }
+        .vault-section-heading { margin: 0 0 20px; align-items: center; }
         .vault-section-heading-title { display: flex; align-items: center; gap: 12px; }
         .vault-section-heading-icon {
           display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center;
@@ -771,7 +914,8 @@ export default function Vault() {
         }
         .vault-filter-row {
           display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
-          padding: 10px; border: 1px solid #e3ebe5; border-radius: 14px; background: #fff;
+          padding: 10px; border: 1px solid #e3ebe5; border-radius: 13px; background: #fff;
+          box-shadow: 0 4px 12px rgba(25,64,39,.025);
         }
         .vault-search-wrap {
           display: flex; align-items: center; gap: 8px; flex: 1 1 300px; min-width: 160px;
@@ -842,14 +986,13 @@ export default function Vault() {
         .vault-empty h3 { color: #173a2b; font-size: 18px; }
         .vault-empty p { max-width: 440px; margin: 8px auto 0; color: #748178; font-size: 13px; }
         .vault-retry { margin-top: 14px; padding: 10px 16px; font-size: 13px; }
-        .vault-security {
-          display: flex; align-items: flex-start; gap: 12px; margin-top: 24px;
-          padding: 17px; border: 1px solid #d9eae0; border-radius: 15px; background: #eef7f1;
+        .vault-records-note {
+          display: flex; align-items: center; gap: 10px; margin: 18px 2px 0; padding: 13px 15px;
+          border: 1px solid #dfeae2; border-radius: 14px; background: #f7fbf8;
+          color: #5f7568; font-size: 13px; line-height: 1.55;
         }
-        .vault-security-icon { display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center; border-radius: 12px; background: #dcefe3; color: var(--alakart-primary-green); }
-        .vault-security h3 { margin: 1px 0 5px; color: #1d5638; font-size: 13px; }
-        .vault-security p { margin: 0; color: #60786a; font-size: 12px; line-height: 1.6; }
-        .vault-disclaimer { margin: 18px 2px 0; color: #7a877f; font-size: 11px; line-height: 1.6; }
+        .vault-records-note svg { flex: 0 0 auto; color: var(--alakart-primary-green); }
+        .vault-records-note p { margin: 0; }
         .vault-skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
         .vault-skeleton {
           min-height: 210px; border: 1px solid #e6ede8; border-radius: 16px;
@@ -870,17 +1013,13 @@ export default function Vault() {
         @keyframes vault-shimmer { to { background-position: -220% 0; } }
         @media (max-width: 950px) {
           .vault-grid, .vault-skeleton-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-          .vault-hero-icon { right: 34px; width: 86px; height: 86px; }
-          .vault-hero-icon svg { width: 44px; height: 44px; }
+          .vault-records { padding: 18px; }
           .vault-stats { gap: 12px; }
           .vault-stat { min-height: 78px; padding: 14px 16px; }
         }
         @media (max-width: 680px) {
-          .vault-container { width: calc(100% - 28px); padding: 16px 0 34px; }
-          .vault-hero { min-height: auto; padding: 20px 17px; border-radius: 18px; }
-          .vault-hero h1 { margin: 8px 0 6px; font-size: 28px; }
-          .vault-hero p { max-width: 100%; font-size: 13px; }
-          .vault-hero-icon { display: none; }
+          .vault-container { width: calc(100vw - 48px); padding: 16px 0 34px; }
+          .vault-records { padding: 13px; border-radius: 17px; }
           .vault-stats { gap: 8px; margin: 12px 0 20px; }
           .vault-stat { min-height: 75px; padding: 10px 8px; gap: 7px; }
           .vault-stat-icon { width: 32px; height: 32px; border-radius: 10px; }
@@ -909,26 +1048,44 @@ export default function Vault() {
           .vault-file-icon { width: 42px; height: 42px; }
           .vault-open { min-height: 38px; margin-top: 12px; }
           .vault-empty { padding: 32px 16px; }
-          .vault-security { gap: 10px; margin-top: 20px; padding: 14px; }
-          .vault-security-icon { flex-basis: 34px; width: 34px; height: 34px; }
+          .vault-records-note { margin: 14px 0 0; padding: 12px; font-size: 12px; }
+        }
+        @media (max-width: 650px) {
+          .vault-container { width: calc(100vw - 32px); }
         }
         @media (prefers-reduced-motion: reduce) {
-          .vault-card, .vault-category, .vault-skeleton { animation: none; transition: none; }
+          .vault-card, .vault-category, .vault-skeleton,
+          .vault-hero-primary, .vault-hero-secondary {
+            animation: none;
+            transition: none;
+          }
         }
       `}</style>
 
       <main className="vault-page">
         <div className="vault-container">
-          <section className="vault-hero">
+          <section className="vault-hero" aria-labelledby="vault-hero-title">
             <div className="vault-hero-content">
-              <div className="vault-eyebrow"><ShieldCheck size={15} /> HEALTH VAULT</div>
-              <h1>Health Vault</h1>
+              <div className="vault-eyebrow"><ShieldCheck size={15} /> YOUR HEALTH, ORGANIZED</div>
+              <h1 id="vault-hero-title">Your Health Vault</h1>
               <p>
-                Securely store and access your health documents, anytime.
+                All your important health records, medical reports and prescriptions in one secure place. Access your health information whenever you need it.
               </p>
-            </div>
-            <div className="vault-hero-icon" aria-hidden="true">
-              <LockKeyhole />
+              <div className="vault-hero-actions">
+                <a className="vault-hero-primary" href="#vault-records">
+                  <ArrowDown size={16} aria-hidden="true" />
+                  View My Records
+                </a>
+                <button
+                  className="vault-hero-secondary"
+                  type="button"
+                  disabled
+                  title="Vault document uploads are not available yet."
+                >
+                  <Upload size={16} aria-hidden="true" />
+                  Upload Document
+                </button>
+              </div>
             </div>
           </section>
 
@@ -958,7 +1115,7 @@ export default function Vault() {
             </div>
           </section>
 
-          <section className="vault-records">
+          <section className="vault-records" id="vault-records">
             <div className="vault-section-heading">
               <div className="vault-section-heading-title">
                 <span className="vault-section-heading-icon" aria-hidden="true">
@@ -1268,17 +1425,10 @@ export default function Vault() {
             )}
           </section>
 
-          <section className="vault-security">
-            <div className="vault-security-icon"><ShieldCheck size={22} /></div>
-            <div>
-              <h3>Safe & private access</h3>
-              <p>Your records are displayed from your signed-in account. File access continues to follow the existing storage permissions.</p>
-            </div>
-          </section>
-
-          <p className="vault-disclaimer">
-            Please consult a qualified doctor or healthcare professional before taking any further action. The information provided through this app is for general informational purposes only and is not a substitute for professional medical advice.
-          </p>
+          <div className="vault-records-note">
+            <FolderOpen size={18} aria-hidden="true" />
+            <p>Keep your health records organized and easy to access.</p>
+          </div>
         </div>
       </main>
     </>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { motion, useReducedMotion } from "motion/react";
 import sitaIcon from "../assets/sita-icon.png";
+import dashboardHeroImage from "../assets/dashboard-hero-consultation.jpg";
 import {
     Cloud,
     CloudDrizzle,
@@ -9,6 +11,8 @@ import {
     CloudRain,
     CloudSnow,
     CloudSun,
+    ArrowRight,
+    HeartPulse,
     MapPin,
     Moon,
     Sun,
@@ -16,14 +20,19 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
+import HealthOverview from "../components/HealthOverview";
+import ExploreServices from "../components/ExploreServices";
+import MyHealthRecords from "../components/MyHealthRecords";
+import WellnessDailyHealth from "../components/WellnessDailyHealth";
+import RecommendedForYou from "../components/RecommendedForYou";
+import NeedHelp from "../components/NeedHelp";
+import DashboardFooter from "../components/DashboardFooter";
 import SitaChat from "../pages/SitaChat";
 
 
 import {
     getCurrentUser,
     getUserProfile,
-    getPromotionalBanners,
-    getBenefitCategories,
 } from "../services/homeService";
 
 import { loginWithEmail } from "../services/authService";
@@ -40,8 +49,6 @@ import {
 
 import type {
     UserProfile,
-    StorageBanner,
-    BenefitCategory,
 } from "../types/home";
 
 const WEATHER_ICONS: Record<WeatherIconName, LucideIcon> = {
@@ -58,13 +65,11 @@ const WEATHER_ICONS: Record<WeatherIconName, LucideIcon> = {
 
 export default function Home() {
     const navigate = useNavigate();
+    const prefersReducedMotion = useReducedMotion();
     const [profile, setProfile] = useState<UserProfile | null>(null);
-    const [banners, setBanners] = useState<StorageBanner[]>([]);
-    const [categories, setCategories] = useState<BenefitCategory[]>([]);
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [activeBanner, setActiveBanner] = useState(0);
 
     const [showLogin, setShowLogin] = useState(false);
     const [showSitaAssistant, setShowSitaAssistant] = useState(false);
@@ -113,15 +118,6 @@ export default function Home() {
             setError("");
 
             const user = await getCurrentUser();
-
-            const [bannerData, categoryData] = await Promise.all([
-                getPromotionalBanners(),
-                getBenefitCategories(),
-            ]);
-
-            setBanners(bannerData);
-            setCategories(categoryData ?? []);
-            setActiveBanner(0);
 
             if (user) {
                 const profileData = await getUserProfile(user.id);
@@ -264,58 +260,10 @@ export default function Home() {
             }, 0);
         });
 
-        // Listen for category changes in the database.
-        // Storage banner files are fetched separately by getPromotionalBanners().
-        const channel = supabase
-            .channel("abp-home-live-updates")
-            .on(
-                "postgres_changes",
-                {
-                    event: "*",
-                    schema: "public",
-                    table: "benefit_categories",
-                },
-                () => {
-                    void loadHomeData();
-                }
-            )
-            .subscribe();
-
         return () => {
             subscription.unsubscribe();
-            void supabase.removeChannel(channel);
         };
     }, [loadHomeData]);
-
-    // Automatically change banners every 4 seconds
-    useEffect(() => {
-        if (banners.length <= 1) {
-            return;
-        }
-
-        const timer = window.setInterval(() => {
-            setActiveBanner((current) => (current + 1) % banners.length);
-        }, 4000);
-
-        return () => window.clearInterval(timer);
-    }, [banners.length]);
-
-    // Manual banner navigation
-    function showPreviousBanner() {
-        if (banners.length <= 1) return;
-
-        setActiveBanner(
-            (current) => (current - 1 + banners.length) % banners.length
-        );
-    }
-
-    function showNextBanner() {
-        if (banners.length <= 1) return;
-
-        setActiveBanner((current) => (current + 1) % banners.length);
-    }
-
-
 
     // Login
     async function handleLogin() {
@@ -368,27 +316,6 @@ export default function Home() {
     function openLogin() {
         setLoginError("");
         setShowLogin(true);
-    }
-
-    // Category image or fallback icon
-    function categoryIcon(category: BenefitCategory, index: number) {
-        if (category.image_url) {
-            return (
-                <img
-                    src={category.image_url}
-                    alt={category.name}
-                    className="abp-category-image"
-                />
-            );
-        }
-
-        const icons = ["💧", "💜", "🍃", "🧴"];
-
-        return (
-            <span className="abp-category-emoji">
-                {icons[index % icons.length]}
-            </span>
-        );
     }
 
     if (error) {
@@ -594,87 +521,6 @@ export default function Home() {
                     font-size: 13px;
                 }
 
-                /* Hero banner slider */
-.abp-hero {
-    position: relative;
-    width: 100%;
-    max-width: 1180px;
-    margin-inline: auto;
-}
-
-.abp-banner-slider {
-    position: relative;
-    width: 100%;
-    height: auto;
-    max-height: 560px;
-    min-height: 0;
-    overflow: hidden;
-    border-radius: 22px;
-    background: transparent;
-    display: grid;
-    place-items: center;
-}
-
-.abp-banner-slide {
-    grid-area: 1 / 1;
-    display: block;
-    width: 100%;
-    height: auto;
-    max-height: 560px;
-    object-fit: contain;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition: opacity 0.6s ease;
-}
-
-.abp-banner-slide.active {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-}
-
-/* Banner navigation arrows */
-.abp-banner-arrow {
-    position: absolute;
-    top: 50%;
-    z-index: 2;
-    transform: translateY(-50%);
-    width: 42px;
-    height: 42px;
-    border: 0;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.9);
-    color: var(--alakart-primary-green);
-    font-size: 20px;
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-}
-
-.abp-banner-prev {
-    left: 14px;
-}
-
-.abp-banner-next {
-    right: 14px;
-}
-
-                
-
-                /* Discover More static image */
-                .abp-discover-banner {
-                    display: block;
-                    width: 100%;
-                    max-width: 1120px;
-                    height: auto;
-                    margin-inline: auto;
-                    border-radius: 22px;
-                    object-fit: contain;
-                    background: #e9f1e3;
-                }
-
                 .abp-category-grid {
                     display: grid;
                     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -834,15 +680,6 @@ export default function Home() {
                     overflow-wrap: anywhere;
                 }
 
-                .abp-disclaimer {
-                    margin: 30px auto 0;
-                    max-width: 780px;
-                    text-align: center;
-                    color: #859087;
-                    font-size: 12px;
-                    line-height: 1.65;
-                }
-
                 .abp-chat {
                     position: fixed;
                     right: 25px;
@@ -929,7 +766,7 @@ export default function Home() {
 
                 .abp-modal-overlay {
                     position: fixed;
-                    inset: 0;
+                    inset: 0 0 auto;
                     z-index: 100;
                     background: #10271977;
                     backdrop-filter: blur(4px);
@@ -1189,14 +1026,6 @@ export default function Home() {
                         padding: 25px 22px 55px;
                     }
 
-                    .abp-banner-slider {
-                        max-height: 480px;
-                    }
-
-                    .abp-banner-slide {
-                        max-height: 480px;
-                    }
-
                     .abp-section {
                         max-width: 100%;
                         margin-top: 26px;
@@ -1259,38 +1088,11 @@ export default function Home() {
                         font-size: 27px;
                     }
 
-                    .abp-banner-slider {
-                        aspect-ratio: 1.7 / 1;
-                        border-radius: 15px;
-                    }
-
-                    .abp-banner-slide {
-                        height: 100%;
-                        max-height: none;
-                    }
-
-                    .abp-banner-arrow {
-                        width: 34px;
-                        height: 34px;
-                        font-size: 16px;
-                    }
                     .abp-chat-icon {
                     width: 100%;
                     height: 100%;
                     object-fit: contain;
                     display: block;
-                    }
-
-                    .abp-banner-prev {
-                        left: 8px;
-                    }
-
-                    .abp-banner-next {
-                        right: 8px;
-                    }
-
-                    .abp-banner-placeholder {
-                        min-height: 190px;
                     }
 
                     .abp-section {
@@ -1384,12 +1186,6 @@ export default function Home() {
                         font-size: 12px;
                     }
 
-                    .abp-disclaimer {
-                        margin-top: 22px;
-                        font-size: 11px;
-                        line-height: 1.55;
-                    }
-
                     .abp-chat {
                         width: 58px;
                         height: 58px;
@@ -1471,6 +1267,1035 @@ export default function Home() {
                         width: 100%;
                     }
                 }
+
+                .abp-page {
+                    min-height: 100vh;
+                    background: #f5f7f5;
+                    color: #20362a;
+                }
+
+                .abp-main {
+                    width: min(100%, 1320px);
+                    padding: clamp(24px, 4vw, 48px) 32px 72px;
+                }
+
+                .abp-welcome {
+                    display: grid;
+                    grid-template-columns: minmax(0, 1.12fr) minmax(310px, .88fr);
+                    align-items: stretch;
+                    gap: 26px;
+                    min-height: 330px;
+                    margin-bottom: 30px;
+                    padding: 22px;
+                    border: 1px solid #e4e9e3;
+                    border-radius: 24px;
+                    background: #fff;
+                    box-shadow: 0 10px 28px rgba(29, 52, 35, .055);
+                    color: #20362a;
+                }
+
+                .abp-hero-copy {
+                    display: flex;
+                    max-width: 570px;
+                    flex-direction: column;
+                    justify-content: center;
+                    padding: 30px 18px 30px 32px;
+                }
+
+                .abp-welcome h1 {
+                    margin-top: 15px;
+                    color: #183d26;
+                    font-size: clamp(38px, 4.2vw, 53px);
+                    font-weight: 720;
+                    letter-spacing: -1.8px;
+                    line-height: 1.08;
+                }
+
+                .abp-welcome p {
+                    max-width: 470px;
+                    margin-top: 15px;
+                    color: #6b796e;
+                    font-size: 15px;
+                    line-height: 1.7;
+                }
+
+                .abp-hero-greeting {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 8px;
+                    color: #63836a;
+                    font-size: 10px;
+                    font-weight: 800;
+                    letter-spacing: 1.45px;
+                }
+
+                .abp-hero-greeting::before {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 50%;
+                    background: #71a078;
+                    content: "";
+                }
+
+                .abp-hero-actions {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 10px;
+                    margin-top: 23px;
+                }
+
+                .abp-hero-primary,
+                .abp-hero-secondary {
+                    display: inline-flex;
+                    min-height: 44px;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 8px;
+                    padding: 0 16px;
+                    border-radius: 10px;
+                    font-size: 12px;
+                    font-weight: 700;
+                    transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+                }
+
+                .abp-hero-primary {
+                    background: #0c4220;
+                    box-shadow: 0 4px 10px rgba(12, 66, 32, .12);
+                    color: white;
+                }
+
+                .abp-hero-primary:hover {
+                    background: #1c5a32;
+                    box-shadow: 0 6px 14px rgba(12, 66, 32, .18);
+                }
+
+                .abp-hero-secondary {
+                    border: 1px solid #dce5dc;
+                    background: #fff;
+                    color: #244333;
+                }
+
+                .abp-hero-secondary:hover {
+                    border-color: #b6cdb9;
+                    background: #f6f9f5;
+                }
+
+                .abp-hero-panel {
+                    position: relative;
+                    isolation: isolate;
+                    overflow: hidden;
+                    display: flex;
+                    min-height: 286px;
+                    flex-direction: column;
+                    justify-content: center;
+                    padding: 30px;
+                    border: 1px solid #e3ebe1;
+                    border-radius: 18px;
+                    background: linear-gradient(135deg, #f8faf6, #edf3ec);
+                    color: #20362a;
+                }
+
+                .abp-ecosystem-scene {
+                    position: absolute;
+                    z-index: 0;
+                    inset: 0;
+                    overflow: hidden;
+                    pointer-events: none;
+                }
+
+                .abp-ecosystem-image {
+                    position: absolute;
+                    z-index: 0;
+                    inset: 0;
+                    width: 100%;
+                    height: 100%;
+                    object-fit: cover;
+                    object-position: center;
+                }
+
+                .abp-hero-panel::before {
+                    position: absolute;
+                    z-index: 1;
+                    inset: 0;
+                    background:
+                        linear-gradient(90deg, rgba(248, 250, 246, .98), rgba(248, 250, 246, .92) 39%, rgba(248, 250, 246, .56) 62%, rgba(248, 250, 246, .08)),
+                        linear-gradient(0deg, rgba(248, 250, 246, .45), transparent 45%);
+                    content: "";
+                    pointer-events: none;
+                }
+
+                .abp-hero-panel > :not(.abp-ecosystem-scene) {
+                    position: relative;
+                    z-index: 2;
+                }
+
+                .abp-hero-panel-header {
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                }
+
+                .abp-hero-panel-icon {
+                    display: grid;
+                    width: 42px;
+                    height: 42px;
+                    place-items: center;
+                    border: 1px solid #dce8da;
+                    border-radius: 12px;
+                    background: #fff;
+                    color: #1c5a32;
+                }
+
+                .abp-hero-panel-label {
+                    color: #63836a;
+                    font-size: 9px;
+                    font-weight: 800;
+                    letter-spacing: 1.5px;
+                }
+
+                .abp-hero-panel h2 {
+                    margin: 22px 0 0;
+                    color: #183d26;
+                    font-size: 24px;
+                    font-weight: 700;
+                    letter-spacing: -.5px;
+                }
+
+                .abp-hero-panel p {
+                    max-width: 330px;
+                    margin: 9px 0 0;
+                    color: #566a5d;
+                    font-size: 13px;
+                    line-height: 1.65;
+                }
+
+                .abp-hero-panel-footer {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    flex-wrap: wrap;
+                    gap: 12px;
+                    margin-top: auto;
+                    padding-top: 22px;
+                }
+
+                .abp-hero-panel-caption {
+                    display: flex;
+                    align-items: center;
+                    gap: 7px;
+                    color: #66776c;
+                    font-size: 10px;
+                    white-space: nowrap;
+                }
+
+                .abp-hero-panel-caption span {
+                    width: 3px;
+                    height: 3px;
+                    border-radius: 50%;
+                    background: #a9b5a9;
+                }
+
+                .abp-hero-panel .abp-weather {
+                    position: static;
+                    display: inline-flex;
+                    width: auto;
+                    height: auto;
+                    flex: 0 0 auto;
+                    align-items: center;
+                    gap: 7px;
+                    padding: 9px 11px;
+                    border: 1px solid #dce5dc;
+                    border-radius: 10px;
+                    background: #fff;
+                    box-shadow: none;
+                    color: #244333;
+                    font-size: 10px;
+                    font-weight: 700;
+                    white-space: nowrap;
+                }
+
+                .abp-hero-panel .abp-weather:hover {
+                    transform: none;
+                    border-color: #b6cdb9;
+                    background: #fbfdfb;
+                    box-shadow: none;
+                }
+
+                .abp-hero-panel .abp-weather-icon {
+                    color: #bd8a2f;
+                }
+
+                .abp-weather {
+                    position: relative;
+                    z-index: 1;
+                    width: 54px;
+                    height: 54px;
+                    border: 1px solid rgba(255, 255, 255, .72);
+                    background: rgba(255, 255, 255, .96);
+                    box-shadow: 0 8px 20px rgba(0, 0, 0, .13);
+                    transition: transform .2s ease, box-shadow .2s ease;
+                }
+
+                .abp-weather:hover {
+                    transform: translateY(-2px);
+                    box-shadow: 0 11px 24px rgba(0, 0, 0, .17);
+                }
+
+                .abp-section {
+                    max-width: 100%;
+                    margin-top: 40px;
+                }
+
+                .abp-section-heading {
+                    margin-bottom: 18px;
+                }
+
+                .abp-section-heading h2 {
+                    color: #20362a;
+                    font-size: clamp(20px, 2vw, 25px);
+                    font-weight: 720;
+                    letter-spacing: -.5px;
+                }
+
+                .abp-link {
+                    padding: 9px 12px;
+                    border-radius: 999px;
+                    background: #eaf2e9;
+                    font-size: 13px;
+                    transition: background .2s ease, color .2s ease;
+                }
+
+                .abp-link:hover {
+                    background: #dcebdd;
+                    color: #0c4220;
+                }
+
+                .abp-explore {
+                    margin: 0 0 8px;
+                    scroll-margin-top: 105px;
+                    padding: 8px 0 0;
+                    border: 0;
+                    border-radius: 0;
+                    background: transparent;
+                    box-shadow: none;
+                }
+
+                .abp-explore-heading {
+                    margin-bottom: 16px;
+                }
+
+                .abp-eyebrow {
+                    color: #68796d;
+                    font-size: 10px;
+                    font-weight: 800;
+                    letter-spacing: 1.4px;
+                }
+
+                .abp-explore-heading h2 {
+                    margin: 7px 0 0;
+                    color: #1d3425;
+                    font-size: clamp(20px, 2.1vw, 24px);
+                    font-weight: 700;
+                    letter-spacing: -.4px;
+                }
+
+                .abp-explore-heading p {
+                    margin: 7px 0 0;
+                    color: #738078;
+                    font-size: 14px;
+                    line-height: 1.5;
+                }
+
+                .abp-explore-grid {
+                    display: grid;
+                    grid-template-columns: repeat(4, minmax(0, 1fr));
+                    gap: 14px;
+                }
+
+                .abp-explore-card {
+                    display: flex;
+                    min-width: 0;
+                    min-height: 96px;
+                    align-items: center;
+                    gap: 11px;
+                    padding: 14px;
+                    border: 1px solid #e2e8e2;
+                    border-radius: 14px;
+                    background: #fff;
+                    color: #20362a;
+                    text-align: left;
+                    transition: border-color .2s ease, box-shadow .2s ease;
+                }
+
+                .abp-explore-card:hover {
+                    border-color: #c8d8ca;
+                    box-shadow: 0 5px 16px rgba(31, 73, 43, .07);
+                }
+
+                .abp-explore-icon {
+                    display: grid;
+                    width: 40px;
+                    height: 40px;
+                    flex: 0 0 auto;
+                    place-items: center;
+                    border-radius: 12px;
+                    background: #eef4ed;
+                    color: #1c5a32;
+                }
+
+                .abp-explore-copy {
+                    display: grid;
+                    min-width: 0;
+                    gap: 5px;
+                }
+
+                .abp-explore-copy strong {
+                    font-size: 13px;
+                    font-weight: 700;
+                }
+
+                .abp-explore-copy > span {
+                    color: #77847a;
+                    font-size: 10px;
+                    line-height: 1.45;
+                }
+
+                .abp-explore-arrow {
+                    flex: 0 0 auto;
+                    margin-left: auto;
+                    color: #819184;
+                    transition: transform .2s ease, color .2s ease;
+                }
+
+                .abp-explore-card:hover .abp-explore-arrow {
+                    transform: translate(2px, -2px);
+                    color: #1c5a32;
+                }
+
+                .abp-category-grid {
+                    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+                    gap: 14px;
+                }
+
+                .abp-category {
+                    min-height: 136px;
+                    padding: 18px 12px;
+                    border: 1px solid #e2e8e2;
+                    border-radius: 15px;
+                    background: #fff;
+                    box-shadow: 0 2px 8px rgba(31, 55, 38, .025);
+                    color: #253b2d;
+                    transition: border-color .2s ease, box-shadow .2s ease;
+                }
+
+                .abp-category:hover {
+                    border-color: #c4d9c6;
+                    box-shadow: 0 6px 16px rgba(31, 73, 43, .07);
+                }
+
+                .abp-category-circle {
+                    width: 56px;
+                    height: 56px;
+                    border: 1px solid rgba(37, 59, 45, .05);
+                    border-radius: 16px;
+                }
+
+                .abp-category-name {
+                    font-size: 13px;
+                    font-weight: 650;
+                }
+
+                .abp-reminder {
+                    padding: 21px 23px;
+                    border-color: #e1e8e1;
+                    border-radius: 16px;
+                    background: #eef4ed;
+                    box-shadow: none;
+                }
+
+                .abp-reminder h2 {
+                    color: #1c4429;
+                    font-size: 18px;
+                }
+
+                .abp-reminder p {
+                    color: #647568;
+                }
+
+                .abp-reminder .abp-button {
+                    padding: 11px 15px;
+                    border-radius: 9px;
+                    box-shadow: none;
+                    transition: background .2s ease;
+                }
+
+                .abp-reminder .abp-button:hover {
+                    background: #1c5a32;
+                }
+
+                .abp-card {
+                    padding: 22px;
+                    border-color: #e2e8e2;
+                    border-radius: 16px;
+                    box-shadow: 0 3px 12px rgba(31, 55, 38, .035);
+                }
+
+                .abp-profile-heading h2 {
+                    color: #20362a;
+                    font-size: 21px;
+                }
+
+                .abp-id-box {
+                    border-color: #e1e9df;
+                    background: linear-gradient(120deg, #f6f9f4, #fbfcf9);
+                }
+
+                .abp-profile-grid > div {
+                    padding: 12px;
+                    border: 1px solid #e8ede8;
+                    border-radius: 11px;
+                    background: #f9fbf9;
+                }
+
+                .abp-profile-value {
+                    color: #264333;
+                }
+
+                .abp-profile-card {
+                    display: grid;
+                    grid-template-columns: minmax(200px, .75fr) minmax(0, 2fr);
+                    align-items: stretch;
+                    gap: 16px;
+                    padding: 24px;
+                    border: 1px solid #e1e9e2;
+                    border-radius: 20px;
+                    background: #f7faf7;
+                    box-shadow: 0 5px 16px rgba(34, 78, 47, .045);
+                }
+
+                .abp-profile-card .abp-profile-heading {
+                    grid-column: 1 / -1;
+                    margin-bottom: 0;
+                }
+
+                .abp-profile-card .abp-profile-heading h2 {
+                    color: #183d26;
+                    font-size: clamp(22px, 2.1vw, 26px);
+                    font-weight: 750;
+                    letter-spacing: -.5px;
+                }
+
+                .abp-profile-card .abp-link {
+                    padding: 10px 14px;
+                    border-radius: 999px;
+                    background: #e8f3e9;
+                    color: #175532;
+                    transition: background .2s ease, transform .2s ease;
+                }
+
+                .abp-profile-card .abp-link:hover {
+                    transform: translateY(-1px);
+                    background: #dcebdd;
+                }
+
+                .abp-profile-card .abp-id-box {
+                    display: flex;
+                    flex-direction: column;
+                    align-items: flex-start;
+                    justify-content: center;
+                    margin: 0;
+                    padding: 20px;
+                    border: 1px solid #dce9de;
+                    border-radius: 16px;
+                    background: linear-gradient(145deg, #eaf4ec, #f5faf6);
+                    text-align: left;
+                }
+
+                .abp-profile-card .abp-id-box span {
+                    color: #647d69;
+                    font-size: 10px;
+                    letter-spacing: 1.6px;
+                }
+
+                .abp-profile-card .abp-id-box strong {
+                    margin-top: 8px;
+                    color: #1c5a35;
+                    font-size: clamp(19px, 2vw, 25px);
+                    letter-spacing: 0;
+                }
+
+                .abp-profile-card .abp-profile-grid {
+                    grid-column: 2;
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    gap: 12px;
+                    margin-top: 0;
+                }
+
+                .abp-profile-card .abp-profile-grid > div {
+                    min-height: 66px;
+                    padding: 13px 15px;
+                    border: 1px solid #e3ece4;
+                    border-radius: 12px;
+                    background: #fff;
+                }
+
+                .abp-profile-card .abp-profile-label {
+                    color: #748278;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: .65px;
+                    text-transform: uppercase;
+                }
+
+                .abp-profile-card .abp-profile-value {
+                    margin-top: 7px;
+                    color: #20432f;
+                    font-size: 15px;
+                    font-weight: 750;
+                }
+
+                .abp-chat {
+                    border-color: #dce7dc;
+                    box-shadow: 0 8px 24px rgba(24, 57, 34, .18);
+                    transition: transform .2s ease, box-shadow .2s ease;
+                }
+
+                .abp-chat:hover {
+                    transform: translateY(-3px);
+                    box-shadow: 0 12px 28px rgba(24, 57, 34, .22);
+                }
+
+                .abp-chat .abp-sita-icon {
+                    display: block;
+                    width: 33px;
+                    height: 33px;
+                    margin: 0 auto 2px;
+                    object-fit: contain;
+                }
+
+                .abp-modal,
+                .abp-weather-dialog {
+                    border: 1px solid rgba(12, 66, 32, .1);
+                    box-shadow: 0 24px 70px rgba(13, 36, 20, .22);
+                }
+
+                .abp-button:focus-visible,
+                .abp-link:focus-visible,
+                .abp-hero-primary:focus-visible,
+                .abp-hero-secondary:focus-visible,
+                .abp-weather:focus-visible,
+                .abp-explore-card:focus-visible,
+                .abp-category:focus-visible,
+                .abp-chat:focus-visible {
+                    outline: 3px solid #8cc99a;
+                    outline-offset: 3px;
+                }
+
+                @media (max-width: 1000px) {
+                    .abp-main {
+                        padding: 28px 24px 58px;
+                    }
+
+                    .abp-welcome {
+                        grid-template-columns: minmax(0, 1.05fr) minmax(280px, .95fr);
+                        min-height: 310px;
+                        gap: 18px;
+                        padding: 17px;
+                    }
+
+                    .abp-hero-copy {
+                        padding: 24px 12px 24px 21px;
+                    }
+
+                    .abp-hero-panel {
+                        min-height: 276px;
+                        padding: 24px;
+                    }
+
+                    .abp-section {
+                        margin-top: 34px;
+                    }
+
+                    .abp-explore-grid {
+                        grid-template-columns: repeat(2, minmax(0, 1fr));
+                    }
+                }
+
+                @media (max-width: 650px) {
+                    .abp-main {
+                        padding: 22px 16px 44px;
+                    }
+
+                    .abp-page .abp-welcome {
+                        align-items: stretch;
+                        grid-template-columns: minmax(0, 1fr);
+                        gap: 14px;
+                        min-height: 0;
+                        margin-bottom: 22px;
+                        padding: 14px;
+                        border-radius: 20px;
+                    }
+
+                    .abp-hero-copy {
+                        padding: 18px 10px 20px;
+                    }
+
+                    .abp-welcome h1 {
+                        max-width: none;
+                        margin-top: 12px;
+                        font-size: clamp(34px, 9.5vw, 45px);
+                        letter-spacing: -1.2px;
+                    }
+
+                    .abp-welcome p {
+                        max-width: 420px;
+                        margin-top: 11px;
+                        font-size: 13px;
+                    }
+
+                    .abp-welcome .abp-hero-panel p {
+                        margin-top: 9px;
+                        font-size: 12px;
+                    }
+
+                    .abp-weather {
+                        width: 48px;
+                        height: 48px;
+                    }
+
+                    .abp-hero-greeting {
+                        font-size: 9px;
+                        letter-spacing: 1.1px;
+                    }
+
+                    .abp-hero-actions {
+                        gap: 9px;
+                        margin-top: 18px;
+                    }
+
+                    .abp-hero-primary,
+                    .abp-hero-secondary {
+                        min-height: 42px;
+                        padding: 0 13px;
+                        font-size: 11px;
+                    }
+
+                    .abp-hero-panel {
+                        min-height: 0;
+                        padding: 22px;
+                        border-radius: 14px;
+                    }
+
+                    .abp-hero-panel h2 {
+                        margin-top: 16px;
+                        font-size: 21px;
+                    }
+
+                    .abp-hero-panel p {
+                        font-size: 12px;
+                    }
+
+                    .abp-hero-panel-footer {
+                        margin-top: 19px;
+                        padding-top: 15px;
+                        gap: 9px;
+                    }
+
+                    .abp-hero-panel-caption {
+                        font-size: 9px;
+                    }
+
+                    .abp-section {
+                        margin-top: 28px;
+                    }
+
+                    .abp-section-heading {
+                        margin-bottom: 14px;
+                    }
+
+                    .abp-section-heading h2 {
+                        font-size: 19px;
+                    }
+
+                    .abp-page .abp-category-grid {
+                        grid-template-columns: repeat(2, minmax(0, 1fr));
+                        gap: 10px;
+                    }
+
+                    .abp-category {
+                        min-height: 122px;
+                        padding: 14px 10px;
+                        border-radius: 17px;
+                    }
+
+                    .abp-category-circle {
+                        width: 50px;
+                        height: 50px;
+                        border-radius: 16px;
+                    }
+
+                    .abp-reminder {
+                        padding: 18px;
+                        border-radius: 14px;
+                    }
+
+                    .abp-reminder .abp-button {
+                        width: 100%;
+                        justify-content: center;
+                        text-align: center;
+                    }
+
+                    .abp-card {
+                        padding: 17px;
+                    }
+
+                    .abp-explore {
+                        padding: 5px 0 0;
+                        border-radius: 0;
+                    }
+
+                    .abp-explore-grid {
+                        gap: 10px;
+                    }
+
+                    .abp-explore-card {
+                        position: relative;
+                        min-height: 132px;
+                        align-items: flex-start;
+                        flex-direction: column;
+                        gap: 11px;
+                        padding: 14px;
+                        border-radius: 12px;
+                    }
+
+                    .abp-explore-icon {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 11px;
+                    }
+
+                    .abp-explore-copy {
+                        gap: 4px;
+                    }
+
+                    .abp-explore-copy strong {
+                        font-size: 13px;
+                    }
+
+                    .abp-explore-copy > span {
+                        font-size: 10px;
+                    }
+
+                    .abp-explore-arrow {
+                        position: absolute;
+                        top: 16px;
+                        right: 12px;
+                        margin: 0;
+                    }
+
+                    .abp-profile-grid > div {
+                        padding: 11px;
+                    }
+
+                    .abp-profile-card {
+                        padding: 17px;
+                        border-radius: 18px;
+                    }
+
+                    .abp-profile-card .abp-profile-heading {
+                        margin-bottom: 16px;
+                    }
+
+                    .abp-profile-card .abp-id-box {
+                        padding: 17px;
+                    }
+
+                    .abp-profile-card .abp-profile-grid > div {
+                        min-height: 70px;
+                        padding: 12px;
+                    }
+                }
+
+                @media (max-width: 900px) {
+                    .abp-profile-card {
+                        grid-template-columns: minmax(0, 1fr);
+                    }
+
+                    .abp-profile-card .abp-profile-heading,
+                    .abp-profile-card .abp-id-box,
+                    .abp-profile-card .abp-profile-grid {
+                        grid-column: 1;
+                    }
+                }
+
+                .abp-page .dashboard-health-records,
+                .abp-page .dashboard-wellness-daily,
+                .abp-page .dashboard-recommendations,
+                .abp-page .dashboard-need-help,
+                .abp-page .dashboard-services {
+                    border-color: #e1ece3;
+                    border-radius: 24px;
+                    background:
+                        radial-gradient(ellipse at 100% 0%, rgba(218, 239, 222, .58), transparent 40%),
+                        linear-gradient(145deg, #f1f8f3, #f9fbf9 68%);
+                    box-shadow: 0 8px 24px rgba(34, 78, 47, .045);
+                }
+
+                .abp-page .dashboard-services {
+                    padding: clamp(16px, 2.2vw, 24px);
+                }
+
+                .abp-page .dashboard-record-category,
+                .abp-page .dashboard-wellness-card,
+                .abp-page .dashboard-recommendation-card,
+                .abp-page .dashboard-need-help-card,
+                .abp-page .dashboard-service-card {
+                    --dashboard-accent: #24784b;
+                    --dashboard-tint: #f0f8f2;
+                    --dashboard-border: #dceee0;
+                    position: relative;
+                    border-color: var(--dashboard-border);
+                    background: linear-gradient(145deg, var(--dashboard-tint), #fff 78%);
+                }
+
+                .abp-page .dashboard-record-category:nth-child(2),
+                .abp-page .dashboard-wellness-card:nth-child(2),
+                .abp-page .dashboard-recommendation-card:nth-child(2),
+                .abp-page .dashboard-need-help-card:nth-child(2),
+                .abp-page .dashboard-service-card:nth-child(2) {
+                    --dashboard-accent: #3974a4;
+                    --dashboard-tint: #f0f6fb;
+                    --dashboard-border: #dce9f3;
+                }
+
+                .abp-page .dashboard-record-category:nth-child(3),
+                .abp-page .dashboard-wellness-card:nth-child(3),
+                .abp-page .dashboard-recommendation-card:nth-child(3),
+                .abp-page .dashboard-need-help-card:nth-child(3),
+                .abp-page .dashboard-service-card:nth-child(3) {
+                    --dashboard-accent: #7259a4;
+                    --dashboard-tint: #f6f2fb;
+                    --dashboard-border: #e8def4;
+                }
+
+                .abp-page .dashboard-wellness-card:nth-child(4),
+                .abp-page .dashboard-recommendation-card:nth-child(4),
+                .abp-page .dashboard-need-help-card:nth-child(4),
+                .abp-page .dashboard-service-card:nth-child(4) {
+                    --dashboard-accent: #a56a1e;
+                    --dashboard-tint: #fff8ed;
+                    --dashboard-border: #f1e4ce;
+                }
+
+                .abp-page .dashboard-service-card:nth-child(5) {
+                    --dashboard-accent: #397b71;
+                    --dashboard-tint: #eff8f6;
+                    --dashboard-border: #dcefeb;
+                }
+
+                .abp-page .dashboard-service-card:nth-child(6) {
+                    --dashboard-accent: #a75e5e;
+                    --dashboard-tint: #fbf2f1;
+                    --dashboard-border: #f0e0df;
+                }
+
+                .abp-page .dashboard-wellness-card,
+                .abp-page .dashboard-recommendation-card,
+                .abp-page .dashboard-need-help-card {
+                    overflow: hidden;
+                }
+
+                .abp-page .dashboard-record-category::before,
+                .abp-page .dashboard-wellness-card::before,
+                .abp-page .dashboard-recommendation-card::before,
+                .abp-page .dashboard-need-help-card::before,
+                .abp-page .dashboard-service-card::before {
+                    position: absolute;
+                    z-index: 2;
+                    inset: 0;
+                    height: 3px;
+                    background: var(--dashboard-accent);
+                    content: "";
+                    pointer-events: none;
+                }
+
+                .abp-page .dashboard-record-category .dashboard-record-category-icon {
+                    border-color: var(--dashboard-border);
+                    background: var(--dashboard-border);
+                    color: var(--dashboard-accent);
+                }
+
+                .abp-page .dashboard-record-count-summary strong,
+                .abp-page .dashboard-record-open,
+                .abp-page .dashboard-wellness-action,
+                .abp-page .dashboard-recommendation-action,
+                .abp-page .dashboard-need-help-action,
+                .abp-page .dashboard-service-action {
+                    color: var(--dashboard-accent);
+                }
+
+                @media (hover: hover) and (pointer: fine) {
+                    .abp-page .health-overview-link,
+                    .abp-page .dashboard-record-open,
+                    .abp-page .dashboard-wellness-action,
+                    .abp-page .dashboard-recommendation-action,
+                    .abp-page .dashboard-need-help-action,
+                    .abp-page .dashboard-service-action {
+                        opacity: 0;
+                        pointer-events: none;
+                        transition: opacity .18s ease;
+                    }
+
+                    .abp-page .health-overview-card:hover .health-overview-link,
+                    .abp-page .health-overview-card:focus-within .health-overview-link,
+                    .abp-page .dashboard-record-category:hover .dashboard-record-open,
+                    .abp-page .dashboard-record-category:focus-within .dashboard-record-open,
+                    .abp-page .dashboard-wellness-card:hover .dashboard-wellness-action,
+                    .abp-page .dashboard-wellness-card:focus-within .dashboard-wellness-action,
+                    .abp-page .dashboard-recommendation-card:hover .dashboard-recommendation-action,
+                    .abp-page .dashboard-recommendation-card:focus-within .dashboard-recommendation-action,
+                    .abp-page .dashboard-need-help-card:hover .dashboard-need-help-action,
+                    .abp-page .dashboard-need-help-card:focus-within .dashboard-need-help-action,
+                    .abp-page .dashboard-service-card:hover .dashboard-service-action,
+                    .abp-page .dashboard-service-card:focus-visible .dashboard-service-action {
+                        opacity: 1;
+                        pointer-events: auto;
+                    }
+                }
+
+                .abp-page .dashboard-record-category:hover,
+                .abp-page .dashboard-record-category:focus-within,
+                .abp-page .dashboard-wellness-card:hover,
+                .abp-page .dashboard-recommendation-card:hover,
+                .abp-page .dashboard-need-help-card:hover,
+                .abp-page .dashboard-service-card:hover {
+                    border-color: var(--dashboard-accent);
+                }
+
+                .abp-page .dashboard-wellness-card .dashboard-wellness-icon,
+                .abp-page .dashboard-recommendation-card .dashboard-recommendation-icon,
+                .abp-page .dashboard-need-help-card .dashboard-need-help-icon {
+                    background: var(--dashboard-border);
+                    color: var(--dashboard-accent);
+                }
+
+                @media (max-width: 560px) {
+                    .abp-page .dashboard-services {
+                        padding: 15px;
+                        border-radius: 19px;
+                    }
+                }
+
+                @media (prefers-reduced-motion: reduce) {
+                    .abp-page *,
+                    .abp-page *::before,
+                    .abp-page *::after {
+                        scroll-behavior: auto !important;
+                        animation-duration: .01ms !important;
+                        animation-iteration-count: 1 !important;
+                        transition-duration: .01ms !important;
+                    }
+                }
             `}</style>
 
             <Navbar
@@ -1480,240 +2305,101 @@ export default function Home() {
             />
 
             <main className="abp-main">
-                <section className="abp-welcome">
-                    <div>
+                <section className="abp-welcome abp-hero">
+                    <div className="abp-hero-copy">
+                        <span className="abp-hero-greeting">
+                            WELCOME BACK, {profile?.full_name || "TO ALAKART"}
+                        </span>
                         <h1>
-                            🍃 Good Afternoon,
+                            Your health,
                             <br />
-                            {profile?.full_name || "Welcome to ABP"}
+                            all in one place.
                         </h1>
-                        <p>Stay healthy, stay happy!</p>
-                    </div>
-
-                    <button
-                        type="button"
-                        className="abp-weather"
-                        title="Open current weather"
-                        aria-label={weather
-                            ? `Open weather details: ${Math.round(weather.temperatureC)} degrees Celsius, ${weather.condition}, ${weather.location.name}`
-                            : "Detect current location and open weather"}
-                        aria-haspopup="dialog"
-                        aria-controls="abp-weather-dialog"
-                        aria-busy={weatherLoading}
-                        onClick={openWeatherModal}
-                    >
-                        <span className="abp-weather-icon"><WeatherIcon size={25} /></span>
-                    </button>
-                </section>
-
-                {/* Promotional banner slider */}
-                <section
-                    className="abp-hero"
-                    aria-label="Promotional banners"
-                >
-                    {banners.length > 0 ? (
-                        <div className="abp-banner-slider">
-                            {banners.map((item, index) => (
-                                <img
-                                    key={item.id}
-                                    src={item.image_url}
-                                    alt={
-                                        item.title ||
-                                        `ABP Banner ${index + 1}`
-                                    }
-                                    className={`abp-banner-slide ${index === activeBanner ? "active" : ""
-                                        }`}
-                                    onError={(event) => {
-                                        console.error(
-                                            "Banner image failed:",
-                                            item.image_url
-                                        );
-                                        event.currentTarget.style.display =
-                                            "none";
-                                    }}
-                                />
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="abp-banner-placeholder">
-                            <div>
-                                <h2>ABP Health &amp; Wellness</h2>
-                                <p>
-                                    Discover wellness products for your
-                                    everyday life.
-                                </p>
-                            </div>
-                        </div>
-                    )}
-
-                    {banners.length > 1 && (
-                        <>
+                        <p>
+                            Access trusted care, everyday wellness services and
+                            your personal health tools from one place.
+                        </p>
+                        <div className="abp-hero-actions">
                             <button
                                 type="button"
-                                className="abp-banner-arrow abp-banner-prev"
-                                onClick={showPreviousBanner}
-                                aria-label="Previous banner"
+                                className="abp-hero-primary"
+                                onClick={() => document.querySelector(".dashboard-services")?.scrollIntoView({ behavior: "smooth" })}
                             >
-                                &#10094;
+                                Explore services <ArrowRight size={17} aria-hidden="true" />
                             </button>
-
                             <button
                                 type="button"
-                                className="abp-banner-arrow abp-banner-next"
-                                onClick={showNextBanner}
-                                aria-label="Next banner"
+                                className="abp-hero-secondary"
+                                onClick={() => navigate("/clinics")}
                             >
-                                &#10095;
+                                Find a clinic
                             </button>
-
-                            <div className="abp-banner-controls">
-                                {banners.map((item, index) => (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        className={`abp-dot ${index === activeBanner
-                                            ? "active"
-                                            : ""
-                                            }`}
-                                        onClick={() =>
-                                            setActiveBanner(index)
-                                        }
-                                        aria-label={`Show banner ${index + 1}`}
-                                        title={
-                                            item.title ||
-                                            `Banner ${index + 1}`
-                                        }
-                                    />
-                                ))}
-                            </div>
-                        </>
-                    )}
-                </section>
-
-                {/* Benefit categories */}
-                <section className="abp-section">
-                    <div className="abp-section-heading">
-                        <h2>Shop by Categories</h2>
-
-                        <button
-                            type="button"
-                            className="abp-link"
-                            onClick={() =>
-                                window.location.assign("/shop")
-                            }
-                        >
-                            View all →
-                        </button>
+                        </div>
                     </div>
 
-                    {categories.length > 0 ? (
-                        <div className="abp-category-grid">
-                            {categories.map((category, index) => {
-                                const backgrounds = [
-                                    "#e4f2ff",
-                                    "#f2e4f8",
-                                    "#e5f5e8",
-                                    "#fff0da",
-                                ];
-
-                                return (
-                                    <button
-                                        type="button"
-                                        key={category.id}
-                                        className="abp-category"
-                                        onClick={() =>
-                                            window.location.assign("/shop")
-                                        }
-                                    >
-                                        <span
-                                            className="abp-category-circle"
-                                            style={{
-                                                background:
-                                                    backgrounds[
-                                                    index %
-                                                    backgrounds.length
-                                                    ],
-                                            }}
-                                        >
-                                            {categoryIcon(category, index)}
-                                        </span>
-
-                                        <span className="abp-category-name">
-                                            {category.name}
-                                        </span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    ) : (
-                        <div className="abp-card">
-                            No active categories found. Check your Supabase
-                            table and access policies.
-                        </div>
-                    )}
-                </section>
-
-                {/* Third banner displayed statically */}
-                {banners.length >= 3 && (
-                    <section className="abp-section">
-                        <div className="abp-section-heading">
-                            <h2>Discover More</h2>
-                        </div>
-
-                        <img
-                            className="abp-discover-banner"
-                            src={banners[2].image_url}
-                            alt={
-                                banners[2].title ||
-                                "Discover More from ABP"
-                            }
-                            onError={(event) => {
-                                console.error(
-                                    "Discover More image failed:",
-                                    banners[2].image_url
-                                );
-                                event.currentTarget.style.display = "none";
-                            }}
-                        />
-                    </section>
-                )}
-
-                {/* Medicine reminders */}
-                <section
-                    id="medicine-reminders"
-                    className="abp-section"
-                >
-                    <div className="abp-reminder">
-                        <div>
-                            <h2>💊 Medicine Reminders</h2>
-                            <p>Never miss your dose.</p>
-                        </div>
-
-
-
-                        <button
-                            type="button"
-                            className="abp-button"
-                            onClick={() => {
-                                if (profile) {
-                                    navigate("/reminders");
-                                } else {
-                                    openLogin();
+                    <div className="abp-hero-panel">
+                        <div className="abp-ecosystem-scene" aria-hidden="true">
+                            <motion.img
+                                className="abp-ecosystem-image"
+                                src={dashboardHeroImage}
+                                alt=""
+                                initial={false}
+                                animate={
+                                    prefersReducedMotion
+                                        ? { scale: 1 }
+                                        : { scale: [1.01, 1.055] }
                                 }
-                            }}
-                        >
-                            {profile
-                                ? "Manage Reminders →"
-                                : "Login to Set Reminder →"}
-                        </button>
-
-
+                                transition={{
+                                    duration: 26,
+                                    ease: "easeInOut",
+                                    repeat: Infinity,
+                                    repeatType: "reverse",
+                                }}
+                            />
+                        </div>
+                        <div className="abp-hero-panel-header">
+                            <span className="abp-hero-panel-icon">
+                                <HeartPulse size={22} aria-hidden="true" />
+                            </span>
+                            <span className="abp-hero-panel-label">ALAKART WELLNESS</span>
+                        </div>
+                        <h2>Support for every step.</h2>
+                        <p>
+                            Find care, build healthy routines and keep your
+                            health details close.
+                        </p>
+                        <div className="abp-hero-panel-footer">
+                            <span className="abp-hero-panel-caption">
+                                Care <span /> Wellness <span /> Health records
+                            </span>
+                            <button
+                                type="button"
+                                className="abp-weather"
+                                title="Open current weather"
+                                aria-label={weather
+                                    ? `Open weather details: ${Math.round(weather.temperatureC)} degrees Celsius, ${weather.condition}, ${weather.location.name}`
+                                    : "Detect current location and open weather"}
+                                aria-haspopup="dialog"
+                                aria-controls="abp-weather-dialog"
+                                aria-busy={weatherLoading}
+                                onClick={openWeatherModal}
+                            >
+                                <span className="abp-weather-icon"><WeatherIcon size={18} /></span>
+                                <span>Local weather</span>
+                            </button>
+                        </div>
                     </div>
                 </section>
+
+                <HealthOverview />
+                <ExploreServices />
+                <MyHealthRecords />
+                <WellnessDailyHealth />
+                <RecommendedForYou />
 
                 {/* Patient profile */}
                 {profile && (
-                    <section className="abp-section abp-card">
+                    <section className="abp-section abp-card abp-profile-card">
                         <div className="abp-profile-heading">
                             <h2>Patient Profile</h2>
 
@@ -1763,14 +2449,9 @@ export default function Home() {
                     </section>
                 )}
 
-                <p className="abp-disclaimer">
-                    Please consult a qualified doctor or healthcare
-                    professional before taking any further action. The
-                    information provided through this website is for general
-                    informational purposes only and is not a substitute for
-                    professional medical advice.
-                </p>
+                <NeedHelp />
             </main>
+            <DashboardFooter />
 
             {/* Sita assistant placeholder */}
 

@@ -20,6 +20,11 @@ export type VaultDocument = {
   created_at: string | null;
 };
 
+let pendingVaultDocumentsRequest: {
+  userId: string;
+  promise: Promise<VaultDocument[]>;
+} | null = null;
+
 export async function getVaultDocuments(): Promise<VaultDocument[]> {
   const {
     data: { user },
@@ -32,16 +37,35 @@ export async function getVaultDocuments(): Promise<VaultDocument[]> {
     throw new Error("Please log in to view your medical documents.");
   }
 
-  const { data, error } = await supabase
-    .from("health_documents")
-    .select(
-      "id,user_id,title,description,document_type,file_name,file_path,file_size_bytes,mime_type,document_date,doctor_name,hospital_name,tags,is_favorite,is_archived,created_at"
-    )
-    .eq("user_id", user.id)
-    .or("is_archived.is.null,is_archived.eq.false")
-    .order("created_at", { ascending: false });
+  if (pendingVaultDocumentsRequest?.userId === user.id) {
+    return pendingVaultDocumentsRequest.promise;
+  }
 
-  if (error) throw error;
+  const request = (async () => {
+    const { data, error } = await supabase
+      .from("health_documents")
+      .select(
+        "id,user_id,title,description,document_type,file_name,file_path,file_size_bytes,mime_type,document_date,doctor_name,hospital_name,tags,is_favorite,is_archived,created_at"
+      )
+      .eq("user_id", user.id)
+      .or("is_archived.is.null,is_archived.eq.false")
+      .order("created_at", { ascending: false });
 
-  return (data ?? []) as VaultDocument[];
+    if (error) throw error;
+
+    return (data ?? []) as VaultDocument[];
+  })();
+
+  let sharedRequest: Promise<VaultDocument[]>;
+  sharedRequest = request.finally(() => {
+    if (pendingVaultDocumentsRequest?.promise === sharedRequest) {
+      pendingVaultDocumentsRequest = null;
+    }
+  });
+  pendingVaultDocumentsRequest = {
+    userId: user.id,
+    promise: sharedRequest,
+  };
+
+  return sharedRequest;
 }

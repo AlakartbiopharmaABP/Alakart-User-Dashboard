@@ -25,7 +25,7 @@ export default function Navbar({
         { label: "Breathe", path: "/breathe-better" },
         { label: "Vault", path: "/vault" },
         { label: "Shop", path: "/shop" },
-        { label: "Clinics", path: "/clinics" },
+        { label: "MediHub", path: "/clinics" },
 
     ];
 
@@ -203,28 +203,6 @@ export default function Navbar({
                     </nav>
 
                     <div className="abp-actions">
-                        <button
-                            className="abp-icon-button"
-                            title="Medicine reminders"
-                            aria-label="Medicine reminders"
-                            onClick={() => {
-                                if (location.pathname === "/") {
-                                    document
-                                        .getElementById("medicine-reminders")
-                                        ?.scrollIntoView({ behavior: "smooth" });
-                                } else {
-                                    navigate("/");
-                                    window.setTimeout(() => {
-                                        document
-                                            .getElementById("medicine-reminders")
-                                            ?.scrollIntoView({ behavior: "smooth" });
-                                    }, 100);
-                                }
-                            }}
-                        >
-                            ⏰
-                        </button>
-
                         {loggedIn && (
                             <button
                                 className="abp-icon-button abp-profile-button"

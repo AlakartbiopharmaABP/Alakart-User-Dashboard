@@ -24,6 +24,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
+import ProfileSupportTickets from "../components/ProfileSupportTickets";
 import {
   getUserProfile,
   updateUserProfile,
@@ -66,6 +67,7 @@ export default function Profile() {
   const [signingOut, setSigningOut] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [isEditing, setIsEditing] = useState(false);
+  const [supportView, setSupportView] = useState<"raise" | "list" | null>(null);
   const [showLanguages, setShowLanguages] = useState(false);
   const [languageSaving, setLanguageSaving] = useState(false);
   const [languageError, setLanguageError] = useState("");
@@ -186,7 +188,7 @@ export default function Profile() {
       <style>{`
         .profile-page {
           min-height: 100vh;
-          padding: 22px 24px 58px;
+          padding: 20px clamp(16px, 2.4vw, 30px) 48px;
           background: #edf4ef;
         }
         .profile-edit-screen {
@@ -200,20 +202,20 @@ export default function Profile() {
         }
         .profile-edit-header {
           display: flex;
-          min-height: 112px;
+          min-height: 90px;
           align-items: center;
-          gap: 20px;
-          padding: 18px max(24px, calc((100vw - 980px) / 2));
+          gap: 16px;
+          padding: 14px max(20px, calc((100vw - 980px) / 2));
           border-bottom: 1px solid #e6ece7;
           background: white;
         }
         .profile-edit-heading-icon {
           display: grid;
-          width: 68px;
-          height: 68px;
-          flex: 0 0 68px;
+          width: 56px;
+          height: 56px;
+          flex: 0 0 56px;
           place-items: center;
-          border-radius: 20px;
+          border-radius: 16px;
           background: #e6f1e8;
           color: #176238;
         }
@@ -235,9 +237,9 @@ export default function Profile() {
         }
         .profile-edit-close {
           display: grid;
-          width: 54px;
-          height: 54px;
-          flex: 0 0 54px;
+          width: 44px;
+          height: 44px;
+          flex: 0 0 44px;
           place-items: center;
           margin-left: auto;
           border-radius: 50%;
@@ -249,14 +251,14 @@ export default function Profile() {
           background: #e6efe7;
         }
         .profile-edit-content {
-          width: min(940px, 100%);
+          width: min(920px, 100%);
           flex: 1;
           align-self: center;
           overflow-y: auto;
-          padding: 28px 22px 36px;
+          padding: 24px 22px 32px;
         }
         .profile-edit-section {
-          margin-bottom: 28px;
+          margin-bottom: 24px;
         }
         .profile-edit-section h2 {
           display: flex;
@@ -264,7 +266,7 @@ export default function Profile() {
           gap: 10px;
           margin: 0 0 16px;
           color: #1b3c2b;
-          font-size: 22px;
+          font-size: 19px;
           font-weight: 750;
         }
         .profile-edit-section h2 svg {
@@ -272,16 +274,16 @@ export default function Profile() {
           color: #276a40;
         }
         .profile-edit-card {
-          padding: 28px;
+          padding: 24px;
           border: 1px solid #e3ebe5;
-          border-radius: 26px;
+          border-radius: 20px;
           background: white;
           box-shadow: 0 5px 16px rgba(25, 61, 39, .09);
         }
         .profile-edit-form-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 22px 24px;
+          gap: 18px 20px;
         }
         .profile-edit-field-wide {
           grid-column: 1 / -1;
@@ -290,7 +292,7 @@ export default function Profile() {
           display: block;
           margin-bottom: 9px;
           color: #52695d;
-          font-size: 16px;
+          font-size: 14px;
           font-weight: 600;
         }
         .profile-edit-required {
@@ -298,12 +300,12 @@ export default function Profile() {
         }
         .profile-edit-control {
           display: flex;
-          min-height: 62px;
+          min-height: 52px;
           align-items: center;
-          gap: 12px;
-          padding: 0 17px;
+          gap: 10px;
+          padding: 0 14px;
           border: 1px solid #dfe7e0;
-          border-radius: 22px;
+          border-radius: 14px;
           background: #f8faf8;
           color: #8aa091;
         }
@@ -322,24 +324,24 @@ export default function Profile() {
           background: transparent;
           color: #20382c;
           font: inherit;
-          font-size: 17px;
+          font-size: 15px;
         }
         .profile-edit-date-fields {
           display: grid;
           grid-template-columns: .8fr .8fr 1.2fr;
-          gap: 12px;
+          gap: 10px;
         }
         .profile-edit-date-fields input {
           width: 100%;
           min-width: 0;
-          min-height: 62px;
+          min-height: 52px;
           border: 1px solid #dfe7e0;
-          border-radius: 20px;
+          border-radius: 14px;
           outline: 0;
           background: #f8faf8;
           color: #20382c;
           font: inherit;
-          font-size: 17px;
+          font-size: 15px;
           text-align: center;
         }
         .profile-edit-date-fields input:focus {
@@ -348,7 +350,7 @@ export default function Profile() {
         }
         .profile-edit-footer {
           flex: 0 0 auto;
-          padding: 16px 22px 20px;
+          padding: 14px 22px 18px;
           border-top: 1px solid #edf1ed;
           background: rgba(255, 255, 255, .98);
           box-shadow: 0 -5px 18px rgba(25, 61, 39, .05);
@@ -378,16 +380,16 @@ export default function Profile() {
         }
         .profile-edit-save {
           display: flex;
-          width: min(900px, 100%);
-          min-height: 62px;
+          width: min(820px, 100%);
+          min-height: 52px;
           align-items: center;
           justify-content: center;
           gap: 10px;
           margin: 0 auto;
-          border-radius: 999px;
+          border-radius: 13px;
           background: #176238;
           color: white;
-          font-size: 18px;
+          font-size: 15px;
           font-weight: 750;
         }
         .profile-edit-save:disabled {
@@ -399,29 +401,29 @@ export default function Profile() {
           padding: 8px 14px;
           background: transparent;
           color: #52695d;
-          font-size: 16px;
+          font-size: 14px;
           cursor: pointer;
         }
         .profile-edit-cancel:hover {
           color: #17352a;
         }
         .profile-shell {
-          width: min(1050px, 100%);
+          width: min(1180px, 100%);
           margin: 0 auto;
         }
         .profile-back {
           display: inline-flex;
-          min-height: 48px;
+          min-height: 44px;
           align-items: center;
           gap: 8px;
           margin-bottom: 22px;
-          padding: 0 15px;
+          padding: 0 13px;
           border: 1px solid #e1e8df;
-          border-radius: 14px;
+          border-radius: 12px;
           background: white;
           box-shadow: 0 3px 10px rgba(20, 55, 34, .06);
           color: var(--alakart-primary-green);
-          font-size: 15px;
+          font-size: 14px;
           font-weight: 700;
           cursor: pointer;
         }
@@ -433,11 +435,11 @@ export default function Profile() {
           outline-offset: 3px;
         }
         .profile-heading {
-          margin-bottom: 24px;
+          margin-bottom: 22px;
         }
         .profile-heading h1 {
           color: #17352a;
-          font-size: clamp(26px, 3vw, 34px);
+          font-size: clamp(28px, 3vw, 36px);
           font-weight: 750;
           letter-spacing: -.03em;
         }
@@ -449,25 +451,25 @@ export default function Profile() {
         .profile-hero {
           display: flex;
           align-items: center;
-          gap: 25px;
-          padding: 30px;
+          gap: 24px;
+          padding: clamp(24px, 3vw, 34px);
           border: 1px solid #d6e8d9;
-          border-radius: 26px;
+          border-radius: 22px;
           background: linear-gradient(115deg, #e1f3e5, #afd9b6);
           box-shadow: 0 10px 24px rgba(24, 67, 39, .12);
         }
         .profile-avatar {
           display: grid;
-          width: 104px;
-          height: 104px;
-          flex: 0 0 104px;
+          width: 96px;
+          height: 96px;
+          flex: 0 0 96px;
           place-items: center;
           border: 1px solid #e8eee8;
           border-radius: 50%;
           background: white;
           box-shadow: 0 4px 12px rgba(20, 55, 34, .1);
           color: #176238;
-          font-size: 44px;
+          font-size: 40px;
           font-weight: 750;
         }
         .profile-identity {
@@ -477,7 +479,7 @@ export default function Profile() {
         .profile-identity h2 {
           overflow-wrap: anywhere;
           color: #17352a;
-          font-size: clamp(25px, 3vw, 36px);
+          font-size: clamp(25px, 3vw, 34px);
           font-weight: 750;
           letter-spacing: -.025em;
         }
@@ -487,7 +489,7 @@ export default function Profile() {
           gap: 8px;
           margin-top: 7px;
           color: #60766a;
-          font-size: 17px;
+          font-size: 15px;
         }
         .profile-id {
           display: inline-flex;
@@ -497,7 +499,7 @@ export default function Profile() {
           border-radius: 999px;
           background: rgba(91, 157, 103, .2);
           color: #245c37;
-          font-size: 13px;
+          font-size: 12px;
           font-weight: 750;
           letter-spacing: .16em;
         }
@@ -509,7 +511,7 @@ export default function Profile() {
         }
         .profile-stat {
           display: inline-flex;
-          min-height: 42px;
+          min-height: 40px;
           align-items: center;
           gap: 8px;
           padding: 9px 14px;
@@ -517,7 +519,7 @@ export default function Profile() {
           border-radius: 999px;
           background: rgba(255, 255, 255, .78);
           color: #28673f;
-          font-size: 15px;
+          font-size: 14px;
           font-weight: 700;
         }
         .profile-stat-blood {
@@ -549,8 +551,8 @@ export default function Profile() {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           align-items: start;
-          gap: 26px;
-          margin-top: 32px;
+          gap: 24px;
+          margin-top: 28px;
         }
         .profile-section-account {
           grid-column: 1;
@@ -563,7 +565,7 @@ export default function Profile() {
         .profile-section h2 {
           margin: 0 0 13px;
           color: #86a091;
-          font-size: 14px;
+          font-size: 12px;
           font-weight: 800;
           letter-spacing: .16em;
           text-transform: uppercase;
@@ -574,16 +576,16 @@ export default function Profile() {
         .profile-menu-card {
           overflow: hidden;
           border: 1px solid #e2eae4;
-          border-radius: 22px;
+          border-radius: 18px;
           background: white;
           box-shadow: 0 5px 16px rgba(25, 61, 39, .07);
         }
         .profile-menu-row {
           display: flex;
-          min-height: 94px;
+          min-height: 86px;
           align-items: center;
-          gap: 16px;
-          padding: 18px 22px;
+          gap: 14px;
+          padding: 16px 20px;
         }
         .profile-menu-row-button {
           width: 100%;
@@ -625,7 +627,7 @@ export default function Profile() {
         .profile-menu-title {
           display: block;
           color: #20382c;
-          font-size: 17px;
+          font-size: 16px;
           font-weight: 650;
           line-height: 1.3;
         }
@@ -633,7 +635,7 @@ export default function Profile() {
           display: block;
           margin-top: 5px;
           color: #687d71;
-          font-size: 14px;
+          font-size: 13px;
           line-height: 1.45;
           overflow-wrap: anywhere;
         }
@@ -801,55 +803,55 @@ export default function Profile() {
             padding-left: 68px;
           }
           .profile-edit-header {
-            min-height: 96px;
-            gap: 13px;
-            padding: 14px 16px;
+            min-height: 82px;
+            gap: 10px;
+            padding: 12px 14px;
           }
           .profile-edit-heading-icon {
-            width: 54px;
-            height: 54px;
-            flex-basis: 54px;
-            border-radius: 16px;
+            width: 46px;
+            height: 46px;
+            flex-basis: 46px;
+            border-radius: 13px;
           }
           .profile-edit-heading-copy h1 {
-            font-size: 24px;
+            font-size: 20px;
           }
           .profile-edit-heading-copy p {
-            max-width: 52vw;
-            font-size: 13px;
+            max-width: 55vw;
+            font-size: 12px;
           }
           .profile-edit-close {
-            width: 48px;
-            height: 48px;
-            flex-basis: 48px;
+            width: 40px;
+            height: 40px;
+            flex-basis: 40px;
           }
           .profile-edit-content {
-            padding: 22px 16px 28px;
+            padding: 18px 14px 24px;
           }
           .profile-edit-section h2 {
-            font-size: 19px;
+            font-size: 17px;
           }
           .profile-edit-card {
-            padding: 22px 18px;
-            border-radius: 24px;
+            padding: 18px 16px;
+            border-radius: 16px;
           }
           .profile-edit-form-grid {
             grid-template-columns: 1fr;
-            gap: 18px;
+            gap: 15px;
           }
           .profile-edit-field-wide {
             grid-column: auto;
           }
           .profile-edit-control,
           .profile-edit-date-fields input {
-            min-height: 58px;
+            min-height: 50px;
           }
           .profile-edit-footer {
             padding: 14px 16px max(18px, env(safe-area-inset-bottom));
           }
           .profile-edit-save {
-            min-height: 58px;
-            font-size: 16px;
+            min-height: 50px;
+            font-size: 15px;
           }
           .profile-page {
             padding: 18px 16px 42px;
@@ -1103,12 +1105,14 @@ export default function Profile() {
               <SettingsRow
                 icon={SquarePen}
                 title="Raise a Ticket"
-                description="Support ticket form unavailable in web app"
+                description="Get help from our support team"
+                onClick={() => setSupportView("raise")}
               />
               <SettingsRow
                 icon={MessageCircle}
                 title="My Tickets"
-                description="Ticket history unavailable in web app"
+                description="View your support requests"
+                onClick={() => setSupportView("list")}
               />
               <SettingsRow
                 icon={CircleHelp}
@@ -1158,6 +1162,12 @@ export default function Profile() {
           </footer>
         </div>
       </main>
+      )}
+      {supportView && (
+        <ProfileSupportTickets
+          initialView={supportView}
+          onClose={() => setSupportView(null)}
+        />
       )}
     </>
   );

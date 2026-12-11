@@ -15,6 +15,7 @@ import Register from "./pages/Register";
 import BreatheBetter from "./pages/BreatheBetter";
 import Vault from "./pages/Vault";
 import Shop from "./pages/Shop";
+import ShopProductDetails from "./pages/ShopProductDetails";
 import Clinics from "./pages/Clinics";
 import ManageReminders from "./pages/ManageReminders";
 import SitaChat from "./pages/SitaChat";
@@ -134,6 +135,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <Shop />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/shop/product/:productId"
+            element={
+              <ProtectedRoute>
+                <ShopProductDetails />
               </ProtectedRoute>
             }
           />

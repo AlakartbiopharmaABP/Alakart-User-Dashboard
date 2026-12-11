@@ -108,7 +108,7 @@ export default function DoshaAssessment() {
       <style>{`
         .dosha-page {
           min-height: 100vh;
-          padding-bottom: 125px;
+          padding-bottom: 102px;
           background: #edf4ef;
           color: #17352a;
         }
@@ -123,7 +123,7 @@ export default function DoshaAssessment() {
         .dosha-header-inner {
           display: grid;
           width: min(1180px, 100%);
-          min-height: 88px;
+          min-height: 80px;
           grid-template-columns: 1fr auto 1fr;
           align-items: center;
           gap: 16px;
@@ -133,14 +133,14 @@ export default function DoshaAssessment() {
         .dosha-back {
           display: inline-flex;
           width: fit-content;
-          min-width: 52px;
-          min-height: 52px;
+          min-width: 46px;
+          min-height: 46px;
           align-items: center;
           justify-content: center;
           gap: 8px;
           padding: 0 14px;
           border: 1px solid #e3ebe5;
-          border-radius: 17px;
+          border-radius: 14px;
           background: white;
           box-shadow: 0 3px 10px rgba(20, 55, 34, .07);
           color: #17352a;
@@ -158,54 +158,63 @@ export default function DoshaAssessment() {
           font-weight: 800;
           text-align: center;
         }
-        .dosha-header-spacer {
-          min-width: 52px;
-        }
         .dosha-content {
-          width: min(1040px, 100%);
+          width: min(1000px, 100%);
           margin: 0 auto;
-          padding: 42px 24px 24px;
+          padding: 28px 24px 24px;
         }
         .dosha-intro {
-          margin-bottom: 48px;
-          text-align: center;
+          display: grid;
+          grid-template-columns: 58px minmax(0, 1fr);
+          align-items: center;
+          gap: 0 16px;
+          margin-bottom: 20px;
+          padding: 22px 24px;
+          border: 1px solid #dfe9e2;
+          border-radius: 18px;
+          background: linear-gradient(120deg, #fff, #f3f8f4);
+          box-shadow: 0 5px 16px rgba(25, 61, 39, .045);
+          text-align: left;
         }
         .dosha-intro-icon {
           display: grid;
-          width: 128px;
-          height: 128px;
+          width: 54px;
+          height: 54px;
+          grid-row: 1 / span 3;
           place-items: center;
-          margin: 0 auto 25px;
-          border-radius: 50%;
+          margin: 0;
+          border-radius: 15px;
           background: #fffbe4;
           color: #ed801d;
-          font-size: 74px;
+          font-size: 34px;
           line-height: 1;
         }
         .dosha-intro h2 {
+          margin: 0;
           color: #17352a;
-          font-size: clamp(30px, 4vw, 46px);
+          font-size: clamp(21px, 2.5vw, 25px);
           font-weight: 800;
           letter-spacing: -.025em;
         }
         .dosha-intro p {
-          max-width: 700px;
-          margin: 14px auto 0;
+          max-width: 760px;
+          margin: 5px 0 0;
           color: #5d7467;
-          font-size: clamp(16px, 2vw, 21px);
+          font-size: 14px;
           line-height: 1.5;
         }
         .dosha-disclaimer {
-          max-width: 720px;
-          margin: 10px auto 0;
+          max-width: 760px;
+          margin: 7px 0 0 !important;
           color: #788c80 !important;
-          font-size: 13px !important;
+          font-size: 12px !important;
         }
         .dosha-saved,
         .dosha-error,
         .dosha-success {
-          margin: 0 0 24px;
-          padding: 14px 18px;
+          margin: 0 0 14px;
+          padding: 13px 16px;
+          border: 1px solid #e2eae4;
           border-radius: 14px;
           background: white;
           box-shadow: 0 3px 12px rgba(25, 61, 39, .06);
@@ -222,35 +231,38 @@ export default function DoshaAssessment() {
         }
         .dosha-question {
           min-width: 0;
-          margin: 0 0 38px;
-          padding: 0;
-          border: 0;
+          margin: 0 0 12px;
+          padding: 18px;
+          border: 1px solid #e2eae4;
+          border-radius: 16px;
+          background: white;
+          box-shadow: 0 4px 14px rgba(25, 61, 39, .04);
         }
         .dosha-question legend {
-          margin-bottom: 18px;
+          margin-bottom: 13px;
           color: #1b3c2b;
-          font-size: clamp(20px, 2.5vw, 26px);
+          font-size: clamp(16px, 2vw, 19px);
           font-weight: 750;
         }
         .dosha-options {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 16px;
+          gap: 12px;
         }
         .dosha-option {
           display: flex;
-          min-height: 150px;
+          min-height: 112px;
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 12px;
-          padding: 20px 14px;
-          border: 2px solid transparent;
-          border-radius: 23px;
+          gap: 8px;
+          padding: 14px 12px;
+          border: 1px solid #e6ece7;
+          border-radius: 14px;
           background: white;
           box-shadow: 0 3px 12px rgba(25, 61, 39, .04);
           color: #50695b;
-          font-size: 16px;
+          font-size: 14px;
           line-height: 1.35;
           text-align: center;
           cursor: pointer;
@@ -261,7 +273,7 @@ export default function DoshaAssessment() {
           box-shadow: 0 8px 18px rgba(25, 61, 39, .09);
         }
         .dosha-option[aria-pressed="true"] {
-          border-color: #3b8050;
+          border: 2px solid #3b8050;
           background: #f3faf4;
           color: #1f6335;
           box-shadow: 0 0 0 3px rgba(59, 128, 80, .1);
@@ -273,10 +285,10 @@ export default function DoshaAssessment() {
           color: #1f6335;
         }
         .dosha-result {
-          margin: 8px 0 28px;
-          padding: 22px;
+          margin: 6px 0 18px;
+          padding: 18px;
           border: 1px solid #cfe4d2;
-          border-radius: 20px;
+          border-radius: 16px;
           background: linear-gradient(110deg, #e6f4e8, #f8fcf8);
           color: #1f6335;
           text-align: center;
@@ -299,7 +311,7 @@ export default function DoshaAssessment() {
           bottom: 0;
           left: 0;
           z-index: 15;
-          padding: 14px 22px max(16px, env(safe-area-inset-bottom));
+          padding: 10px 22px max(12px, env(safe-area-inset-bottom));
           border-top: 1px solid #e2eae4;
           background: rgba(255, 255, 255, .96);
           box-shadow: 0 -5px 18px rgba(25, 61, 39, .06);
@@ -307,15 +319,15 @@ export default function DoshaAssessment() {
         .dosha-save {
           display: flex;
           width: min(900px, 100%);
-          min-height: 62px;
+          min-height: 50px;
           align-items: center;
           justify-content: center;
           gap: 10px;
           margin: 0 auto;
-          border-radius: 999px;
+          border-radius: 14px;
           background: #176238;
           color: white;
-          font-size: 18px;
+          font-size: 15px;
           font-weight: 750;
           cursor: pointer;
           transition: background .15s ease, opacity .15s ease;
@@ -347,39 +359,46 @@ export default function DoshaAssessment() {
             min-width: 46px;
           }
           .dosha-content {
-            padding: 28px 18px 20px;
+            padding: 20px 16px 18px;
           }
           .dosha-intro {
-            margin-bottom: 38px;
+            grid-template-columns: 46px minmax(0, 1fr);
+            gap: 0 12px;
+            margin-bottom: 14px;
+            padding: 16px;
+            border-radius: 15px;
           }
           .dosha-intro-icon {
-            width: 100px;
-            height: 100px;
-            margin-bottom: 20px;
-            font-size: 58px;
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            font-size: 28px;
           }
           .dosha-question {
-            margin-bottom: 32px;
+            margin-bottom: 10px;
+            padding: 15px;
+            border-radius: 14px;
           }
           .dosha-question legend {
-            margin-bottom: 14px;
+            margin-bottom: 11px;
           }
           .dosha-options {
-            gap: 10px;
+            gap: 8px;
           }
           .dosha-option {
-            min-height: 116px;
-            gap: 9px;
-            padding: 14px 8px;
-            border-radius: 19px;
-            font-size: 14px;
+            min-height: 98px;
+            gap: 7px;
+            padding: 12px 6px;
+            border-radius: 12px;
+            font-size: 12px;
           }
           .dosha-footer {
-            padding: 12px 16px max(14px, env(safe-area-inset-bottom));
+            padding: 9px 16px max(11px, env(safe-area-inset-bottom));
           }
           .dosha-save {
-            min-height: 56px;
-            font-size: 16px;
+            min-height: 48px;
+            border-radius: 12px;
+            font-size: 14px;
           }
         }
         @media (max-width: 370px) {
@@ -388,12 +407,12 @@ export default function DoshaAssessment() {
             padding-left: 12px;
           }
           .dosha-options {
-            gap: 7px;
+            gap: 5px;
           }
           .dosha-option {
-            min-height: 108px;
-            padding: 12px 5px;
-            font-size: 12px;
+            min-height: 92px;
+            padding: 10px 4px;
+            font-size: 11px;
           }
         }
       `}</style>
