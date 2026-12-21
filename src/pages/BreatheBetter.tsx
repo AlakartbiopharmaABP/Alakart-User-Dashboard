@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     Brain,
     Check,
     Clock3,
     Flame,
     Flower2,
+    Pause,
     Play,
     Plus,
     Search,
@@ -180,6 +181,73 @@ function getDirectVideoUrl(url: string | null) {
 //     }
 // }
 
+function ExerciseThumbnail({
+    title,
+    previewImageUrl,
+    directVideoUrl,
+    hasPlayableVideo,
+    isCompleted,
+    onOpen,
+}: {
+    title: string;
+    previewImageUrl: string;
+    directVideoUrl: string;
+    hasPlayableVideo: boolean;
+    isCompleted: boolean;
+    onOpen: () => void;
+}) {
+    const [previewStatus, setPreviewStatus] = useState<
+        "loading" | "ready" | "error" | "unavailable"
+    >(previewImageUrl || directVideoUrl ? "loading" : "unavailable");
+
+    return (
+        <button
+            type="button"
+            className="bb-video-thumb"
+            onClick={onOpen}
+            disabled={isCompleted}
+            aria-label={`Open ${title} practice`}
+        >
+            {previewImageUrl && previewStatus !== "error" ? (
+                <img
+                    src={previewImageUrl}
+                    alt={title}
+                    onLoad={() => setPreviewStatus("ready")}
+                    onError={() => setPreviewStatus("error")}
+                />
+            ) : !previewImageUrl && directVideoUrl ? (
+                <video
+                    src={directVideoUrl}
+                    preload="metadata"
+                    muted
+                    playsInline
+                    aria-hidden="true"
+                    onLoadedData={() => setPreviewStatus("ready")}
+                    onError={() => setPreviewStatus("error")}
+                />
+            ) : null}
+            {previewStatus === "loading" && (
+                <span className="bb-thumb-message" role="status">
+                    Loading preview...
+                </span>
+            )}
+            {(previewStatus === "error" ||
+                previewStatus === "unavailable") && (
+                <span className="bb-thumb-message" role="status">
+                    {previewStatus === "error"
+                        ? "Preview unavailable"
+                        : "Video unavailable"}
+                </span>
+            )}
+            {hasPlayableVideo && !isCompleted && (
+                <span className="bb-play" aria-hidden="true">
+                    <Play size={16} fill="currentColor" />
+                </span>
+            )}
+        </button>
+    );
+}
+
 
 export default function BreatheBetter() {
     const [exercises, setExercises] = useState<BreathingExercise[]>([]);
@@ -195,8 +263,13 @@ export default function BreatheBetter() {
     const [sessionStarted, setSessionStarted] = useState(false);
     const [sessionSaving, setSessionSaving] = useState(false);
     const [sessionMessage, setSessionMessage] = useState("");
+    const [sessionMediaLoading, setSessionMediaLoading] = useState(false);
+    const [sessionMediaError, setSessionMediaError] = useState("");
     const [showInstructions, setShowInstructions] = useState(false);
     const [finishClickCount, setFinishClickCount] = useState(0);
+    const [sessionHasStarted, setSessionHasStarted] = useState(false);
+    const youtubeFrameRef = useRef<HTMLIFrameElement | null>(null);
+    const directVideoRef = useRef<HTMLVideoElement | null>(null);
 
     const [search, setSearch] = useState("");
 
@@ -256,6 +329,43 @@ export default function BreatheBetter() {
         };
     }, [loadExercises]);
 
+    useEffect(() => {
+        if (!selectedExercise) return;
+
+        const command = sessionStarted ? "playVideo" : "pauseVideo";
+        if (getVideoEmbedUrl(selectedExercise.video_url)) {
+            youtubeFrameRef.current?.contentWindow?.postMessage(
+                JSON.stringify({ event: "command", func: command, args: [] }),
+                "https://www.youtube-nocookie.com"
+            );
+        }
+
+        const video = directVideoRef.current;
+        if (video) {
+            if (sessionStarted) {
+                void video.play().catch(() => {
+                    setSessionStarted(false);
+                    setSessionMessage("Unable to play this video. Please try again.");
+                });
+            } else {
+                video.pause();
+            }
+        }
+    }, [selectedExercise, sessionStarted]);
+
+    useEffect(() => {
+        if (!selectedExercise || !sessionMediaLoading) return;
+
+        const timeout = window.setTimeout(() => {
+            setSessionMediaLoading(false);
+            setSessionMediaError(
+                "The video is taking too long to load. Please check the video source or try again later."
+            );
+        }, 15000);
+
+        return () => window.clearTimeout(timeout);
+    }, [selectedExercise, sessionMediaLoading]);
+
     // Timer runs only while the selected session is started.
 
     useEffect(() => {
@@ -282,9 +392,9 @@ export default function BreatheBetter() {
     useEffect(() => {
         if (
             selectedExercise &&
-            sessionStarted &&
             secondsLeft === 0 &&
             !sessionSaving &&
+            !sessionMessage &&
             !selectedExercise.is_completed
         ) {
             void completeSession();
@@ -294,8 +404,8 @@ export default function BreatheBetter() {
     }, [
         secondsLeft,
         selectedExercise,
-        sessionStarted,
         sessionSaving,
+        sessionMessage,
     ]);
 
     const filteredExercises = exercises.filter((exercise) => {
@@ -335,12 +445,18 @@ export default function BreatheBetter() {
     function startExercise(exercise: BreathingExercise) {
         if (exercise.is_completed) return;
 
+        const hasVideo =
+            Boolean(getVideoEmbedUrl(exercise.video_url)) ||
+            Boolean(getDirectVideoUrl(exercise.video_url));
         setSelectedExercise(exercise);
         setSecondsLeft(
             Math.max(1, exercise.default_duration_seconds || 120)
         );
         setSessionStarted(false);
+        setSessionHasStarted(false);
         setSessionMessage("");
+        setSessionMediaLoading(hasVideo);
+        setSessionMediaError("");
         setShowInstructions(false);
     }
 
@@ -369,6 +485,9 @@ export default function BreatheBetter() {
         setSessionSaving(false);
         setSessionMessage("");
         setShowInstructions(false);
+        setSessionHasStarted(false);
+        setSessionMediaLoading(false);
+        setSessionMediaError("");
     }
 
     async function completeSession() {
@@ -503,45 +622,85 @@ export default function BreatheBetter() {
                         ? "Session status"
                         : sessionStarted
                             ? "Round 1 · Practice in progress"
-                            : "Round 1 · Ready to begin"}
+                            : sessionHasStarted
+                                ? "Round 1 · Practice paused"
+                                : "Round 1 · Ready to begin"}
                 </div>
 
-                {videoUrl ? (
+                {sessionMediaError ? (
+                    <div className="bb-session-video-placeholder" role="alert">
+                        <strong>Video unavailable</strong>
+                        <p>{sessionMediaError}</p>
+                    </div>
+                ) : videoUrl ? (
                     <div className="bb-session-video">
+                        {sessionMediaLoading && (
+                            <div className="bb-session-media-loading" role="status">
+                                Loading video...
+                            </div>
+                        )}
                         <iframe
-                            key={`${selectedExercise.id}-${sessionStarted}-${secondsLeft === 0}`}
-                            src={`${videoUrl}&autoplay=${sessionStarted && secondsLeft > 0 ? "1" : "0"}&mute=1&controls=1`}
+                            key={selectedExercise.id}
+                            ref={youtubeFrameRef}
+                            src={`${videoUrl}&autoplay=0&mute=1&controls=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
                             title={`${selectedExercise.title} video`}
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                             allowFullScreen
+                            onLoad={() => setSessionMediaLoading(false)}
+                            onError={() => {
+                                setSessionMediaLoading(false);
+                                setSessionMediaError(
+                                    "The video could not be loaded. Please try again later."
+                                );
+                            }}
                         />
                     </div>
                 ) : directVideoUrl ? (
                     <div className="bb-session-video">
+                        {sessionMediaLoading && (
+                            <div className="bb-session-media-loading" role="status">
+                                Loading video...
+                            </div>
+                        )}
                         <video
-                            key={`${selectedExercise.id}-${sessionStarted}`}
+                            key={selectedExercise.id}
+                            ref={directVideoRef}
                             src={directVideoUrl}
                             controls
-                            autoPlay={sessionStarted && secondsLeft > 0}
                             playsInline
+                            onLoadedData={() => setSessionMediaLoading(false)}
+                            onError={() => {
+                                setSessionMediaLoading(false);
+                                setSessionMediaError(
+                                    "The video could not be loaded. Please check the media URL and try again later."
+                                );
+                            }}
                         />
                     </div>
                 ) : selectedExercise.thumbnail_url ||
                     selectedExercise.image_url ? (
-                    <img
-                        className="bb-session-image"
-                        src={
-                            selectedExercise.thumbnail_url ||
-                            selectedExercise.image_url ||
-                            ""
-                        }
-                        alt={selectedExercise.title}
-                    />
+                    <>
+                        <img
+                            className="bb-session-image"
+                            src={
+                                selectedExercise.thumbnail_url ||
+                                selectedExercise.image_url ||
+                                ""
+                            }
+                            alt={selectedExercise.title}
+                        />
+                        <div className="bb-session-media-notice" role="status">
+                            Video unavailable for this exercise. You can still
+                            follow the breathing timer.
+                        </div>
+                    </>
                 ) : (
-                    <div className="bb-session-video-placeholder">
-                        <span>🍃</span>
-                        <strong>{selectedExercise.title}</strong>
-                        <p>Take a moment to focus on your breathing.</p>
+                    <div className="bb-session-video-placeholder" role="status">
+                        <strong>Video unavailable</strong>
+                        <p>
+                            No valid video URL is available for this exercise.
+                            You can still follow the breathing timer.
+                        </p>
                     </div>
                 )}
 
@@ -582,11 +741,10 @@ export default function BreatheBetter() {
                             <button
                                 className="bb-start-button"
                                 type="button"
-                                disabled={sessionSaving || Boolean(sessionMessage)}
+                                disabled={sessionSaving}
                                 onClick={() => {
                                     if (sessionStarted) {
                                         setSessionStarted(false);
-                                        
                                     } else {
                                         setSessionMessage("");
                                         setSecondsLeft((current) =>
@@ -597,12 +755,25 @@ export default function BreatheBetter() {
                                                     selectedExercise.default_duration_seconds || 120
                                                 )
                                         );
+                                        setSessionHasStarted(true);
                                         setSessionStarted(true);
-                                     
                                     }
                                 }}
+                                aria-label={
+                                    sessionStarted
+                                        ? "Pause breathing practice"
+                                        : sessionHasStarted
+                                            ? "Resume breathing practice"
+                                            : "Start breathing practice"
+                                }
                             >
-                                {sessionStarted ? "⏸ Stop" : "▶ Start"}
+                                {sessionStarted ? (
+                                    <><Pause size={18} fill="currentColor" /> Pause</>
+                                ) : sessionHasStarted ? (
+                                    <><Play size={18} fill="currentColor" /> Resume</>
+                                ) : (
+                                    <><Play size={18} fill="currentColor" /> Start practice</>
+                                )}
                             </button>
 
                             <button
@@ -823,6 +994,9 @@ export default function BreatheBetter() {
                                     videoThumbnailUrl;
                                 const directVideoUrl =
                                     getDirectVideoUrl(exercise.video_url);
+                                const hasPlayableVideo =
+                                    Boolean(getVideoEmbedUrl(exercise.video_url)) ||
+                                    Boolean(directVideoUrl);
 
                                 return (
                                     <article
@@ -867,37 +1041,15 @@ export default function BreatheBetter() {
                                             )}
                                         </button>
 
-                                        <button
-                                            type="button"
-                                            className="bb-video-thumb"
-                                            onClick={() => startExercise(exercise)}
-                                            disabled={exercise.is_completed}
-                                            aria-label={`Open ${exercise.title}`}
-                                        >
-                                            {previewImageUrl ? (
-                                                <img
-                                                    src={previewImageUrl}
-                                                    alt={exercise.title}
-                                                />
-                                            ) : directVideoUrl ? (
-                                                <video
-                                                    src={directVideoUrl}
-                                                    preload="metadata"
-                                                    muted
-                                                    playsInline
-                                                    aria-hidden="true"
-                                                />
-                                            ) : (
-                                                <div className="bb-thumb-placeholder">
-                                                    <Wind size={32} strokeWidth={1.7} aria-hidden="true" />
-                                                </div>
-                                            )}
-                                            {!exercise.is_completed && (
-                                                <span className="bb-play" aria-hidden="true">
-                                                    <Play size={16} fill="currentColor" />
-                                                </span>
-                                            )}
-                                        </button>
+                                        <ExerciseThumbnail
+                                            key={`${exercise.id}-${previewImageUrl}-${directVideoUrl}`}
+                                            title={exercise.title}
+                                            previewImageUrl={previewImageUrl}
+                                            directVideoUrl={directVideoUrl}
+                                            hasPlayableVideo={hasPlayableVideo}
+                                            isCompleted={exercise.is_completed}
+                                            onOpen={() => startExercise(exercise)}
+                                        />
                                     </article>
                                 );
                             })}
@@ -1377,12 +1529,17 @@ const styles = `
     display: block;
 }
 
-.bb-thumb-placeholder {
+.bb-thumb-message {
+    position: absolute;
+    inset: 0;
     display: grid;
     place-items: center;
-    height: 100%;
-    color: #356a46;
+    padding: 10px;
     background: linear-gradient(135deg, #e4efe5, #c3dbc7);
+    color: #356a46;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
 }
 
 .bb-play {
@@ -1451,9 +1608,11 @@ const styles = `
 
 .bb-session-page {
     min-height: 100vh;
-    background: linear-gradient(160deg, #061329, #0a203c);
+    background:
+        radial-gradient(ellipse at 50% 30%, #12315a 0, transparent 42%),
+        linear-gradient(160deg, #061329, #0a203c);
     color: white;
-    padding: 22px 28px 34px;
+    padding: 28px clamp(16px, 4vw, 48px) 40px;
     font-family: Inter, Arial, Helvetica, sans-serif;
 }
 
@@ -1462,6 +1621,14 @@ const styles = `
     grid-template-columns: 58px minmax(0, 1fr) 58px;
     align-items: center;
     gap: 12px;
+    width: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 12px 16px;
+    border: 1px solid #ffffff1a;
+    border-radius: 20px;
+    background: #ffffff08;
+    backdrop-filter: blur(12px);
 }
 
 .bb-round-button {
@@ -1475,6 +1642,13 @@ const styles = `
     color: white;
     font-size: 30px;
     cursor: pointer;
+    transition: background .2s ease, border-color .2s ease, transform .2s ease;
+}
+
+.bb-round-button:hover {
+    transform: translateY(-1px);
+    border-color: #ffffff55;
+    background: #ffffff1b;
 }
 
 .bb-session-title {
@@ -1513,7 +1687,7 @@ const styles = `
 }
 
 .bb-timer {
-    margin-top: 34px;
+    margin-top: 22px;
     text-align: center;
     font-size: clamp(58px, 11vw, 100px);
     line-height: 1.15;
@@ -1525,26 +1699,28 @@ const styles = `
 .bb-round-indicator {
     width: fit-content;
     max-width: 100%;
-    margin: 22px auto 28px;
-    padding: 11px 23px;
-    border: 1px solid #ffffff2b;
+    margin: 12px auto 24px;
+    padding: 10px 20px;
+    border: 1px solid #9dbbe43b;
     border-radius: 40px;
-    background: #ffffff12;
-    color: #e4eaf4;
+    background: #ffffff0d;
+    color: #dce8f8;
     text-align: center;
     font-size: 15px;
     font-weight: 700;
 }
 
 .bb-session-video {
+    position: relative;
     width: 100%;
     max-width: 700px;
     aspect-ratio: 16 / 9;
     margin: 0 auto;
     overflow: hidden;
-    border: 2px solid #ffffff18;
-    border-radius: 25px;
+    border: 1px solid #ffffff2b;
+    border-radius: 22px;
     background: black;
+    box-shadow: 0 24px 60px #00000035;
 }
 
 .bb-session-video iframe,
@@ -1552,6 +1728,27 @@ const styles = `
     width: 100%;
     height: 100%;
     border: 0;
+}
+
+.bb-session-media-loading {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: #07182acc;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.bb-session-media-notice {
+    max-width: 700px;
+    margin: 12px auto 0;
+    color: #f3d9a1;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
 }
 
 .bb-session-image {
@@ -1663,11 +1860,15 @@ const styles = `
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 18px;
-    max-width: 700px;
+    max-width: 650px;
     margin: 0 auto;
 }
 
 .bb-start-button, .bb-finish-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
     min-height: 62px;
     border-radius: 45px;
     padding: 12px 18px;
@@ -1675,6 +1876,16 @@ const styles = `
     font-size: 20px;
     font-weight: 800;
     cursor: pointer;
+    transition: background .2s ease, border-color .2s ease, transform .2s ease;
+}
+
+.bb-start-button:focus-visible, .bb-finish-button:focus-visible, .bb-round-button:focus-visible {
+    outline: 3px solid #9fc2ff;
+    outline-offset: 3px;
+}
+
+.bb-start-button:hover:not(:disabled), .bb-finish-button:hover:not(:disabled) {
+    transform: translateY(-2px);
 }
 
 .bb-start-button {
@@ -1690,6 +1901,11 @@ const styles = `
 .bb-finish-button {
     background: #ffffff0d;
     border: 1px solid #ffffff3d;
+}
+
+.bb-finish-button:hover:not(:disabled) {
+    border-color: #ffffff75;
+    background: #ffffff18;
 }
 
 .bb-start-button:disabled, .bb-finish-button:disabled {
@@ -1955,6 +2171,8 @@ const styles = `
     .bb-session-header {
         grid-template-columns: 40px minmax(0, 1fr) 40px;
         gap: 6px;
+        padding: 9px;
+        border-radius: 16px;
     }
 
     .bb-round-button {
@@ -1983,6 +2201,16 @@ const styles = `
 
     .bb-session-video, .bb-session-image {
         border-radius: 18px;
+    }
+
+    .bb-session-actions {
+        gap: 10px;
+    }
+
+    .bb-start-button, .bb-finish-button {
+        min-height: 54px;
+        padding: 10px 8px;
+        font-size: 15px;
     }
 
     .bb-instructions-panel {

@@ -1,6 +1,7 @@
 
 import { useLocation, useNavigate } from "react-router-dom";
-import { UserRound } from "lucide-react";
+import { MapPin, UserRound, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import abpLogo from "../assets/abp-logo.png";
 
@@ -8,17 +9,62 @@ type NavbarProps = {
     isLoggedIn?: boolean;
     onLogin?: () => void;
     onLogout?: () => void;
+    onLocationClick?: () => void;
 };
 
 export default function Navbar({
     isLoggedIn = false,
     onLogin,
     onLogout,
+    onLocationClick,
 }: NavbarProps) {
     const navigate = useNavigate();
     const location = useLocation();
     const { isAuthenticated, signOut } = useAuth();
     const loggedIn = isLoggedIn || isAuthenticated;
+    const [isDetectingLocation, setIsDetectingLocation] = useState(false);
+    const [locationFeedback, setLocationFeedback] = useState("");
+    const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+
+    useEffect(() => {
+        if (!isLocationModalOpen) return;
+
+        function handleKeyDown(event: KeyboardEvent) {
+            if (event.key === "Escape") setIsLocationModalOpen(false);
+        }
+
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [isLocationModalOpen]);
+
+    function detectLocation() {
+        if (!navigator.geolocation) {
+            setLocationFeedback("Location is not supported by this browser.");
+            return;
+        }
+
+        setIsDetectingLocation(true);
+        setLocationFeedback("");
+        navigator.geolocation.getCurrentPosition(
+            ({ coords }) => {
+                setIsDetectingLocation(false);
+                setLocationFeedback(
+                    `Location detected: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`
+                );
+            },
+            (error) => {
+                setIsDetectingLocation(false);
+                setLocationFeedback(
+                    error.code === error.PERMISSION_DENIED
+                        ? "Location access denied. Enable it in browser settings and retry."
+                        : error.code === error.TIMEOUT
+                            ? "Location request timed out. Please try again."
+                            : "Current location is unavailable. Please try again."
+                );
+            },
+            { enableHighAccuracy: false, maximumAge: 60_000, timeout: 10_000 }
+        );
+    }
 
     const links = [
         { label: "Home", path: "/" },
@@ -93,8 +139,54 @@ export default function Navbar({
         }
         .abp-actions {
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
           gap: 10px;
+        }
+        .abp-location-status {
+          color: #53665a;
+          font-size: 14px;
+          line-height: 1.5;
+        }
+        .abp-location-overlay {
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          display: grid;
+          place-items: center;
+          padding: 20px;
+          background: rgba(15, 30, 20, .48);
+        }
+        .abp-location-dialog {
+          position: relative;
+          width: min(100%, 420px);
+          padding: 30px;
+          border: 1px solid #e1e8df;
+          border-radius: 18px;
+          background: #fff;
+          box-shadow: 0 20px 60px rgba(20, 55, 34, .2);
+        }
+        .abp-location-dialog h2 {
+          margin: 0 38px 10px 0;
+          color: #263b2d;
+          font-size: 20px;
+        }
+        .abp-location-dialog p {
+          margin: 0;
+        }
+        .abp-location-close {
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          display: grid;
+          width: 36px;
+          height: 36px;
+          place-items: center;
+          border: 1px solid #e1e8df;
+          border-radius: 50%;
+          background: #fff;
+          color: #47564b;
+          cursor: pointer;
         }
         .abp-icon-button {
           position: relative;
@@ -106,6 +198,10 @@ export default function Navbar({
           cursor: pointer;
           font-size: 18px;
           flex-shrink: 0;
+        }
+        .abp-icon-button:disabled {
+          opacity: .6;
+          cursor: wait;
         }
         .abp-profile-button {
           display: grid;
@@ -203,9 +299,28 @@ export default function Navbar({
                     </nav>
 
                     <div className="abp-actions">
+                        <button
+                            className="abp-icon-button abp-profile-button"
+                            type="button"
+                            title={onLocationClick ? "Open local weather" : "Detect current location"}
+                            aria-label={onLocationClick ? "Open local weather" : "Detect current location"}
+                            onClick={() => {
+                                if (onLocationClick) {
+                                    onLocationClick();
+                                    return;
+                                }
+                                setIsLocationModalOpen(true);
+                                detectLocation();
+                            }}
+                            disabled={isDetectingLocation}
+                        >
+                            <MapPin size={18} aria-hidden="true" />
+                        </button>
+
                         {loggedIn && (
                             <button
                                 className="abp-icon-button abp-profile-button"
+                                type="button"
                                 title="Profile"
                                 aria-label="Profile"
                                 onClick={() =>
@@ -223,6 +338,7 @@ export default function Navbar({
                         {loggedIn ? (
                             <button
                                 className="abp-button"
+                                type="button"
                                 onClick={() => {
                                     if (onLogout) {
                                         onLogout();
@@ -236,6 +352,7 @@ export default function Navbar({
                         ) : (
                             <button
                                 className="abp-button"
+                                type="button"
                                 onClick={() => {
                                     if (onLogin) {
                                         onLogin();
@@ -250,6 +367,42 @@ export default function Navbar({
                     </div>
                 </div>
             </header>
+            {isLocationModalOpen && (
+                <div
+                    className="abp-location-overlay"
+                    onMouseDown={(event) => {
+                        if (event.target === event.currentTarget) {
+                            setIsLocationModalOpen(false);
+                        }
+                    }}
+                >
+                    <section
+                        className="abp-location-dialog"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="abp-location-title"
+                    >
+                        <button
+                            className="abp-location-close"
+                            type="button"
+                            aria-label="Close location popup"
+                            onClick={() => setIsLocationModalOpen(false)}
+                        >
+                            <X size={18} aria-hidden="true" />
+                        </button>
+                        <h2 id="abp-location-title">Your location</h2>
+                        {isDetectingLocation ? (
+                            <p className="abp-location-status" role="status">
+                                Detecting your current location…
+                            </p>
+                        ) : (
+                            <p className="abp-location-status" role="status">
+                                {locationFeedback || "Your current location is unavailable."}
+                            </p>
+                        )}
+                    </section>
+                </div>
+            )}
         </>
     );
 }

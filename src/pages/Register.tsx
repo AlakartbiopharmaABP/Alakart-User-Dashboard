@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -12,45 +12,91 @@ import {
   UserRound,
 } from "lucide-react";
 import { registerWithEmail } from "../services/authService";
+import {
+  getGeoDistricts,
+  getGeoGramPanchayats,
+  getGeoMandals,
+  getGeoStates,
+} from "../services/geoLocationService";
 
-const INDIAN_STATES_AND_UTS = [
-  "Andhra Pradesh",
-  "Arunachal Pradesh",
-  "Assam",
-  "Bihar",
-  "Chhattisgarh",
-  "Goa",
-  "Gujarat",
-  "Haryana",
-  "Himachal Pradesh",
-  "Jharkhand",
-  "Karnataka",
-  "Kerala",
-  "Madhya Pradesh",
-  "Maharashtra",
-  "Manipur",
-  "Meghalaya",
-  "Mizoram",
-  "Nagaland",
-  "Odisha",
-  "Punjab",
-  "Rajasthan",
-  "Sikkim",
-  "Tamil Nadu",
-  "Telangana",
-  "Tripura",
-  "Uttar Pradesh",
-  "Uttarakhand",
-  "West Bengal",
-  "Andaman and Nicobar Islands",
-  "Chandigarh",
-  "Dadra and Nagar Haveli and Daman and Diu",
-  "Delhi",
-  "Jammu and Kashmir",
-  "Ladakh",
-  "Lakshadweep",
-  "Puducherry",
-];
+type RegistrationField =
+  | "fullName"
+  | "dateOfBirth"
+  | "state"
+  | "district"
+  | "phone"
+  | "email"
+  | "gender"
+  | "password"
+  | "confirmPassword";
+
+type GeographyLevel = "states" | "districts" | "mandals" | "gramPanchayats";
+
+const INITIAL_GEOGRAPHY_LOADING: Record<GeographyLevel, boolean> = {
+  states: true,
+  districts: false,
+  mandals: false,
+  gramPanchayats: false,
+};
+
+function getTodayDateString() {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+}
+
+function getAgeFromDateOfBirth(dateOfBirth: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirth);
+  if (!match) return null;
+
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const birthDate = new Date(year, month - 1, day);
+
+  if (
+    birthDate.getFullYear() !== year ||
+    birthDate.getMonth() !== month - 1 ||
+    birthDate.getDate() !== day
+  ) {
+    return null;
+  }
+
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  if (
+    today.getMonth() < month - 1 ||
+    (today.getMonth() === month - 1 && today.getDate() < day)
+  ) {
+    age -= 1;
+  }
+  return age;
+}
+
+function getDateOfBirthError(dateOfBirth: string) {
+  if (!dateOfBirth) return "Please enter your date of birth.";
+  if (dateOfBirth > getTodayDateString()) {
+    return "Date of birth cannot be in the future.";
+  }
+
+  const age = getAgeFromDateOfBirth(dateOfBirth);
+  if (age === null) return "Please enter a valid date of birth.";
+  if (age < 1 || age > 120) {
+    return "Your age must be between 1 and 120 years.";
+  }
+  return "";
+}
+
+function getEmailError(email: string) {
+  const cleanEmail = email.trim();
+  if (!cleanEmail) return "Please enter your email address.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+    return "Please enter a valid email address.";
+  }
+  return "";
+}
 
 export default function Register() {
   const navigate = useNavigate();
@@ -58,17 +104,207 @@ export default function Register() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [age, setAge] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [state, setState] = useState("");
+  const [district, setDistrict] = useState("");
+  const [mandal, setMandal] = useState("");
+  const [gramPanchayat, setGramPanchayat] = useState("");
   const [gender, setGender] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [states, setStates] = useState<string[]>([]);
+  const [districts, setDistricts] = useState<string[]>([]);
+  const [mandals, setMandals] = useState<string[]>([]);
+  const [gramPanchayats, setGramPanchayats] = useState<string[]>([]);
+  const [geographyLoading, setGeographyLoading] = useState(
+    INITIAL_GEOGRAPHY_LOADING
+  );
+  const [geographyErrors, setGeographyErrors] = useState<
+    Partial<Record<GeographyLevel, string>>
+  >({});
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<RegistrationField, string>>
+  >({});
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const districtRequestId = useRef(0);
+  const mandalRequestId = useRef(0);
+  const gramPanchayatRequestId = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+
+    void getGeoStates()
+      .then((values) => {
+        if (active) setStates(values);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setGeographyErrors((current) => ({
+            ...current,
+            states: err instanceof Error
+              ? `Unable to load states: ${err.message}`
+              : "Unable to load states. Please try again.",
+          }));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setGeographyLoading((current) => ({ ...current, states: false }));
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleStateChange(value: string) {
+    setState(value);
+    setDistrict("");
+    setDistricts([]);
+    setMandal("");
+    setMandals([]);
+    setGramPanchayat("");
+    setGramPanchayats([]);
+    setFieldErrors((current) => ({
+      ...current,
+      state: value ? undefined : current.state,
+      district: undefined,
+    }));
+    setGeographyErrors((current) => ({
+      ...current,
+      districts: undefined,
+      mandals: undefined,
+      gramPanchayats: undefined,
+    }));
+
+    districtRequestId.current += 1;
+    mandalRequestId.current += 1;
+    gramPanchayatRequestId.current += 1;
+    setGeographyLoading((current) => ({
+      ...current,
+      districts: false,
+      mandals: false,
+      gramPanchayats: false,
+    }));
+    if (!value) return;
+
+    const requestId = ++districtRequestId.current;
+    setGeographyLoading((current) => ({ ...current, districts: true }));
+    try {
+      const values = await getGeoDistricts(value);
+      if (requestId === districtRequestId.current) setDistricts(values);
+    } catch (err) {
+      if (requestId === districtRequestId.current) {
+        setGeographyErrors((current) => ({
+          ...current,
+          districts: err instanceof Error
+            ? `Unable to load districts: ${err.message}`
+            : "Unable to load districts. Please try again.",
+        }));
+      }
+    } finally {
+      if (requestId === districtRequestId.current) {
+        setGeographyLoading((current) => ({ ...current, districts: false }));
+      }
+    }
+  }
+
+  async function handleDistrictChange(value: string) {
+    setDistrict(value);
+    setMandal("");
+    setMandals([]);
+    setGramPanchayat("");
+    setGramPanchayats([]);
+    setFieldErrors((current) => ({
+      ...current,
+      district: value ? undefined : current.district,
+    }));
+    setGeographyErrors((current) => ({
+      ...current,
+      mandals: undefined,
+      gramPanchayats: undefined,
+    }));
+
+    mandalRequestId.current += 1;
+    gramPanchayatRequestId.current += 1;
+    setGeographyLoading((current) => ({
+      ...current,
+      mandals: false,
+      gramPanchayats: false,
+    }));
+    if (!state || !value) return;
+
+    const requestId = ++mandalRequestId.current;
+    setGeographyLoading((current) => ({ ...current, mandals: true }));
+    try {
+      const values = await getGeoMandals(state, value);
+      if (requestId === mandalRequestId.current) setMandals(values);
+    } catch (err) {
+      if (requestId === mandalRequestId.current) {
+        setGeographyErrors((current) => ({
+          ...current,
+          mandals: err instanceof Error
+            ? `Unable to load mandals: ${err.message}`
+            : "Unable to load mandals. Please try again.",
+        }));
+      }
+    } finally {
+      if (requestId === mandalRequestId.current) {
+        setGeographyLoading((current) => ({ ...current, mandals: false }));
+      }
+    }
+  }
+
+  async function handleMandalChange(value: string) {
+    setMandal(value);
+    setGramPanchayat("");
+    setGramPanchayats([]);
+    setGeographyErrors((current) => ({
+      ...current,
+      gramPanchayats: undefined,
+    }));
+
+    gramPanchayatRequestId.current += 1;
+    setGeographyLoading((current) => ({
+      ...current,
+      gramPanchayats: false,
+    }));
+    if (!state || !district || !value) return;
+
+    const requestId = ++gramPanchayatRequestId.current;
+    setGeographyLoading((current) => ({
+      ...current,
+      gramPanchayats: true,
+    }));
+    try {
+      const values = await getGeoGramPanchayats(state, district, value);
+      if (requestId === gramPanchayatRequestId.current) {
+        setGramPanchayats(values);
+      }
+    } catch (err) {
+      if (requestId === gramPanchayatRequestId.current) {
+        setGeographyErrors((current) => ({
+          ...current,
+          gramPanchayats: err instanceof Error
+            ? `Unable to load gram panchayats: ${err.message}`
+            : "Unable to load gram panchayats. Please try again.",
+        }));
+      }
+    } finally {
+      if (requestId === gramPanchayatRequestId.current) {
+        setGeographyLoading((current) => ({
+          ...current,
+          gramPanchayats: false,
+        }));
+      }
+    }
+  }
 
   async function handleRegister(
     event: React.FormEvent<HTMLFormElement>
@@ -78,32 +314,41 @@ export default function Register() {
     setError("");
     setSuccess("");
 
-    const ageNumber = Number(age);
+    const ageNumber = getAgeFromDateOfBirth(dateOfBirth);
+    const nextFieldErrors: Partial<Record<RegistrationField, string>> = {};
 
-    if (!Number.isInteger(ageNumber) || ageNumber < 1 || ageNumber > 120) {
-      setError("Please enter a valid age between 1 and 120.");
-      return;
+    if (!fullName.trim()) {
+      nextFieldErrors.fullName = "Please enter your full name.";
     }
-
     if (!state) {
-      setError("Please select your State / Union Territory.");
-      return;
+      nextFieldErrors.state = "Please select your State / Union Territory.";
     }
-
+    if (!district) {
+      nextFieldErrors.district = "Please select your district.";
+    }
     if (!gender) {
-      setError("Please select your gender.");
-      return;
+      nextFieldErrors.gender = "Please select your gender.";
     }
-
+    const dateOfBirthError = getDateOfBirthError(dateOfBirth);
+    if (dateOfBirthError) {
+      nextFieldErrors.dateOfBirth = dateOfBirthError;
+    }
+    if (!/^\d{10}$/.test(phone)) {
+      nextFieldErrors.phone = "Enter exactly 10 digits using numbers only.";
+    }
+    const emailError = getEmailError(email);
+    if (emailError) {
+      nextFieldErrors.email = emailError;
+    }
+    if (password.length < 6) {
+      nextFieldErrors.password = "Password must be at least 6 characters.";
+    }
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
+      nextFieldErrors.confirmPassword = "Passwords do not match.";
     }
 
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length > 0 || ageNumber === null) return;
 
     try {
       setLoading(true);
@@ -115,15 +360,18 @@ export default function Register() {
         phone.trim().startsWith("+91") ? phone.trim() : `+91${phone.trim()}`,
         ageNumber,
         state,
+        district,
+        mandal || null,
+        gramPanchayat || null,
         gender,
-        password
+        password,
+        dateOfBirth
       );
 
-
-navigate(
-  `/verify-email?email=${encodeURIComponent(cleanEmail)}`,
-  { replace: true }
-);
+      navigate(
+        `/verify-email?email=${encodeURIComponent(cleanEmail)}`,
+        { replace: true }
+      );
     } catch (err) {
       setError(
         err instanceof Error
@@ -399,6 +647,19 @@ navigate(
           overflow-wrap: anywhere;
         }
 
+        .register-field-error {
+          margin: 6px 0 0;
+          color: #bf2525;
+          font-size: 13px;
+          line-height: 1.4;
+        }
+
+        .register-age-readout {
+          margin: 6px 0 0;
+          color: #63796c;
+          font-size: 13px;
+        }
+
         .register-error {
           background: #fff0f0;
           color: #bf2525;
@@ -591,7 +852,7 @@ navigate(
           <p>PROFILE</p>
         </div>
 
-        <form className="register-card" onSubmit={handleRegister}>
+        <form className="register-card" onSubmit={handleRegister} noValidate>
           <div className="register-field">
             <label htmlFor="register-name">Full Name <span>*</span></label>
             <div className="register-input-wrap">
@@ -601,31 +862,68 @@ navigate(
                 type="text"
                 autoComplete="name"
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  setFieldErrors((current) => ({
+                    ...current,
+                    fullName: e.target.value.trim()
+                      ? undefined
+                      : current.fullName,
+                  }));
+                }}
                 placeholder="Enter your full name"
                 required
                 disabled={loading}
+                aria-invalid={Boolean(fieldErrors.fullName)}
+                aria-describedby={fieldErrors.fullName ? "register-name-error" : undefined}
               />
             </div>
+            {fieldErrors.fullName && (
+              <p className="register-field-error" id="register-name-error" role="alert">
+                {fieldErrors.fullName}
+              </p>
+            )}
           </div>
 
           <div className="register-field-row">
             <div className="register-field register-age-field">
-              <label htmlFor="register-age">Age <span>*</span></label>
+              <label htmlFor="register-date-of-birth">Date of Birth <span>*</span></label>
               <div className="register-input-wrap">
                 <input
-                  id="register-age"
-                  type="number"
-                  min="1"
-                  max="120"
-                  step="1"
-                  value={age}
-                  onChange={(e) => setAge(e.target.value)}
-                  placeholder="Enter"
+                  id="register-date-of-birth"
+                  type="date"
+                  max={getTodayDateString()}
+                  value={dateOfBirth}
+                  onChange={(e) => {
+                    setDateOfBirth(e.target.value);
+                    setFieldErrors((current) => ({
+                      ...current,
+                      dateOfBirth: e.target.value
+                        ? getDateOfBirthError(e.target.value) || undefined
+                        : current.dateOfBirth,
+                    }));
+                  }}
                   required
                   disabled={loading}
+                  aria-invalid={Boolean(fieldErrors.dateOfBirth)}
+                  aria-describedby={fieldErrors.dateOfBirth ? "register-date-of-birth-error" : undefined}
                 />
               </div>
+              {!getDateOfBirthError(dateOfBirth) &&
+                getAgeFromDateOfBirth(dateOfBirth) !== null && (
+                <p className="register-age-readout" role="status">
+                  Age: {getAgeFromDateOfBirth(dateOfBirth)} years
+                </p>
+              )}
+              {fieldErrors.dateOfBirth && (
+                <p
+                  className="register-field-error"
+                  id="register-date-of-birth-error"
+                  role="alert"
+                >
+                  {fieldErrors.dateOfBirth}
+                </p>
+              )}
             </div>
 
             <div className="register-field register-state-field">
@@ -634,18 +932,149 @@ navigate(
                 <select
                   id="register-state"
                   value={state}
-                  onChange={(e) => setState(e.target.value)}
+                  onChange={(e) => void handleStateChange(e.target.value)}
                   required
-                  disabled={loading}
+                  disabled={loading || geographyLoading.states}
+                  aria-invalid={Boolean(fieldErrors.state)}
+                  aria-describedby={fieldErrors.state ? "register-state-error" : undefined}
                 >
-                  <option value="">Select your state</option>
-                  {INDIAN_STATES_AND_UTS.map((item) => (
+                  <option value="">
+                    {geographyLoading.states ? "Loading states..." : "Select your state"}
+                  </option>
+                  {states.map((item) => (
                     <option key={item} value={item}>{item}</option>
                   ))}
                 </select>
                 <ChevronDown aria-hidden="true" />
               </div>
+              {geographyLoading.states && (
+                <p className="register-age-readout" role="status">Loading states...</p>
+              )}
+              {geographyErrors.states && (
+                <p className="register-field-error" role="alert">
+                  {geographyErrors.states}
+                </p>
+              )}
+              {fieldErrors.state && (
+                <p className="register-field-error" id="register-state-error" role="alert">
+                  {fieldErrors.state}
+                </p>
+              )}
             </div>
+          </div>
+
+          <div className="register-field">
+            <label htmlFor="register-district">District <span>*</span></label>
+            <div className="register-input-wrap register-select-wrap">
+              <select
+                id="register-district"
+                value={district}
+                onChange={(e) => void handleDistrictChange(e.target.value)}
+                required
+                disabled={!state || loading || geographyLoading.districts}
+                aria-invalid={Boolean(fieldErrors.district)}
+                aria-describedby={
+                  fieldErrors.district ? "register-district-error" : undefined
+                }
+              >
+                <option value="">
+                  {geographyLoading.districts
+                    ? "Loading districts..."
+                    : state
+                      ? "Select your district"
+                      : "Select a state first"}
+                </option>
+                {districts.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" />
+            </div>
+            {geographyLoading.districts && (
+              <p className="register-age-readout" role="status">Loading districts...</p>
+            )}
+            {geographyErrors.districts && (
+              <p className="register-field-error" role="alert">
+                {geographyErrors.districts}
+              </p>
+            )}
+            {fieldErrors.district && (
+              <p
+                className="register-field-error"
+                id="register-district-error"
+                role="alert"
+              >
+                {fieldErrors.district}
+              </p>
+            )}
+          </div>
+
+          <div className="register-field">
+            <label htmlFor="register-mandal">Mandal <span>(Optional)</span></label>
+            <div className="register-input-wrap register-select-wrap">
+              <select
+                id="register-mandal"
+                value={mandal}
+                onChange={(e) => void handleMandalChange(e.target.value)}
+                disabled={!district || loading || geographyLoading.mandals}
+              >
+                <option value="">
+                  {geographyLoading.mandals
+                    ? "Loading mandals..."
+                    : district
+                      ? "Select a mandal (optional)"
+                      : "Select a district first"}
+                </option>
+                {mandals.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" />
+            </div>
+            {geographyLoading.mandals && (
+              <p className="register-age-readout" role="status">Loading mandals...</p>
+            )}
+            {geographyErrors.mandals && (
+              <p className="register-field-error" role="alert">
+                {geographyErrors.mandals}
+              </p>
+            )}
+          </div>
+
+          <div className="register-field">
+            <label htmlFor="register-gram-panchayat">
+              Grama Panchayat <span>(Optional)</span>
+            </label>
+            <div className="register-input-wrap register-select-wrap">
+              <select
+                id="register-gram-panchayat"
+                value={gramPanchayat}
+                onChange={(e) => setGramPanchayat(e.target.value)}
+                disabled={!mandal || loading || geographyLoading.gramPanchayats}
+              >
+                <option value="">
+                  {geographyLoading.gramPanchayats
+                    ? "Loading gram panchayats..."
+                    : mandal
+                      ? "Select a gram panchayat (optional)"
+                      : "Select a mandal first"}
+                </option>
+                {gramPanchayats.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" />
+            </div>
+            {geographyLoading.gramPanchayats && (
+              <p className="register-age-readout" role="status">
+                Loading gram panchayats...
+              </p>
+            )}
+            {geographyErrors.gramPanchayats && (
+              <p className="register-field-error" role="alert">
+                {geographyErrors.gramPanchayats}
+              </p>
+            )}
           </div>
 
           <div className="register-field">
@@ -659,12 +1088,28 @@ navigate(
                 type="tel"
                 autoComplete="tel-national"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  setFieldErrors((current) => ({
+                    ...current,
+                    phone: /^\d{10}$/.test(e.target.value)
+                      ? undefined
+                      : current.phone,
+                  }));
+                }}
+                inputMode="numeric"
                 placeholder="Phone Number"
                 required
                 disabled={loading}
+                aria-invalid={Boolean(fieldErrors.phone)}
+                aria-describedby={fieldErrors.phone ? "register-phone-error" : undefined}
               />
             </div>
+            {fieldErrors.phone && (
+              <p className="register-field-error" id="register-phone-error" role="alert">
+                {fieldErrors.phone}
+              </p>
+            )}
           </div>
 
           <div className="register-field">
@@ -673,15 +1118,29 @@ navigate(
               <Mail aria-hidden="true" />
               <input
                 id="register-email"
-                type="email"
+                type="text"
+                inputMode="email"
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setFieldErrors((current) => ({
+                    ...current,
+                    email: e.target.value ? getEmailError(e.target.value) || undefined : current.email,
+                  }));
+                }}
                 placeholder="Enter your email"
                 required
                 disabled={loading}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? "register-email-error" : undefined}
               />
             </div>
+            {fieldErrors.email && (
+              <p className="register-field-error" id="register-email-error" role="alert">
+                {fieldErrors.email}
+              </p>
+            )}
           </div>
 
           <div className="register-field register-gender-field">
@@ -690,9 +1149,17 @@ navigate(
               <select
                 id="register-gender"
                 value={gender}
-                onChange={(e) => setGender(e.target.value)}
+                onChange={(e) => {
+                  setGender(e.target.value);
+                  setFieldErrors((current) => ({
+                    ...current,
+                    gender: e.target.value ? undefined : current.gender,
+                  }));
+                }}
                 required
                 disabled={loading}
+                aria-invalid={Boolean(fieldErrors.gender)}
+                aria-describedby={fieldErrors.gender ? "register-gender-error" : undefined}
               >
                 <option value="">Select your gender</option>
                 <option value="male">Male</option>
@@ -702,6 +1169,11 @@ navigate(
               </select>
               <ChevronDown aria-hidden="true" />
             </div>
+            {fieldErrors.gender && (
+              <p className="register-field-error" id="register-gender-error" role="alert">
+                {fieldErrors.gender}
+              </p>
+            )}
           </div>
 
           <div className="register-field">
@@ -713,11 +1185,24 @@ navigate(
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setFieldErrors((current) => ({
+                    ...current,
+                    password:
+                      e.target.value.length >= 6 ? undefined : current.password,
+                    confirmPassword:
+                      confirmPassword && e.target.value !== confirmPassword
+                        ? "Passwords do not match."
+                        : undefined,
+                  }));
+                }}
                 placeholder="Enter your password"
-                minLength={8}
+                minLength={6}
                 required
                 disabled={loading}
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? "register-password-error" : undefined}
               />
               <button
                 className="register-visibility"
@@ -728,6 +1213,11 @@ navigate(
                 {showPassword ? <EyeOff /> : <Eye />}
               </button>
             </div>
+            {fieldErrors.password && (
+              <p className="register-field-error" id="register-password-error" role="alert">
+                {fieldErrors.password}
+              </p>
+            )}
           </div>
 
           <div className="register-field">
@@ -739,11 +1229,26 @@ navigate(
                 type={showConfirmPassword ? "text" : "password"}
                 autoComplete="new-password"
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  setFieldErrors((current) => ({
+                    ...current,
+                    confirmPassword:
+                      e.target.value === password
+                        ? undefined
+                        : current.confirmPassword,
+                  }));
+                }}
                 placeholder="Confirm your password"
-                minLength={8}
+                minLength={6}
                 required
                 disabled={loading}
+                aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                aria-describedby={
+                  fieldErrors.confirmPassword
+                    ? "register-confirm-password-error"
+                    : undefined
+                }
               />
               <button
                 className="register-visibility"
@@ -754,6 +1259,15 @@ navigate(
                 {showConfirmPassword ? <EyeOff /> : <Eye />}
               </button>
             </div>
+            {fieldErrors.confirmPassword && (
+              <p
+                className="register-field-error"
+                id="register-confirm-password-error"
+                role="alert"
+              >
+                {fieldErrors.confirmPassword}
+              </p>
+            )}
           </div>
 
           {error && <div className="register-error" role="alert">{error}</div>}

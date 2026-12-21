@@ -67,7 +67,9 @@ export default function Profile() {
   const [signingOut, setSigningOut] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [isEditing, setIsEditing] = useState(false);
-  const [supportView, setSupportView] = useState<"raise" | "list" | null>(null);
+  const [supportView, setSupportView] = useState<"raise" | "list" | null>(
+    () => (shouldOpenSupportTickets(location.state) ? "list" : null),
+  );
   const [showLanguages, setShowLanguages] = useState(false);
   const [languageSaving, setLanguageSaving] = useState(false);
   const [languageError, setLanguageError] = useState("");
@@ -1189,6 +1191,15 @@ function getProfileReturnPath(state: unknown): string {
   return from.startsWith("/") && !from.startsWith("//") && pathname !== "/profile"
     ? from
     : "/";
+}
+
+function shouldOpenSupportTickets(state: unknown): boolean {
+  return (
+    typeof state === "object" &&
+    state !== null &&
+    "openSupportTickets" in state &&
+    state.openSupportTickets === true
+  );
 }
 
 function SettingsSection({
