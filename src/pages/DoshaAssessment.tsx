@@ -23,7 +23,7 @@ import {
 export default function DoshaAssessment() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, markDoshaAssessmentCompleted } = useAuth();
   const userId = user?.id;
   const backTo = getAssessmentReturnPath(location.state);
   const [answers, setAnswers] = useState<DoshaAnswers>({});
@@ -90,7 +90,8 @@ export default function DoshaAssessment() {
     try {
       const profile = await saveDoshaResult(userId, currentResult);
       setSavedProfile(profile);
-      navigate("/profile", { replace: true });
+      markDoshaAssessmentCompleted(profile);
+      navigate("/", { replace: true });
     } catch (error) {
       console.error("Dosha result save error:", error);
       setSaveError(

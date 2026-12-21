@@ -65,18 +65,13 @@ export function ProtectedRoute({ children }: GuardProps) {
 
 export function PublicOnlyRoute({ children }: GuardProps) {
   const { isAuthenticated, isLoading } = useAuth();
-  const location = useLocation();
-  const from = (location.state as { from?: { pathname?: string } } | null)
-    ?.from?.pathname;
 
   if (isLoading) {
     return <AuthLoadingScreen />;
   }
 
   if (isAuthenticated) {
-    const destination =
-      from && from !== "/login" ? from : "/";
-    return <Navigate to={destination} replace />;
+    return <Navigate to="/" replace />;
   }
 
   return children;

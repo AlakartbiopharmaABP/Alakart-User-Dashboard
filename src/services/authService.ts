@@ -8,26 +8,73 @@ export async function registerWithEmail(
   phone: string,
   age: number,
   state: string,
+  district: string,
+  mandal: string | null,
+  gramPanchayat: string | null,
   gender: string,
-  password: string
+  password: string,
+  dateOfBirth?: string
 ) {
   const cleanName = fullName.trim();
   const cleanEmail = email.trim().toLowerCase();
   const cleanPhone = phone.trim();
   const cleanState = state.trim();
+  const cleanDistrict = district.trim();
+  const cleanMandal = mandal?.trim() || null;
+  const cleanGramPanchayat = gramPanchayat?.trim() || null;
+  const phoneDigits = cleanPhone.startsWith("+91")
+    ? cleanPhone.slice(3)
+    : cleanPhone;
 
   if (
     !cleanName ||
     !cleanEmail ||
-    !cleanPhone ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) ||
+    !/^\d{10}$/.test(phoneDigits) ||
     !Number.isInteger(age) ||
     age < 1 ||
     age > 120 ||
     !cleanState ||
+    !cleanDistrict ||
     !gender ||
     !password
   ) {
     throw new Error("Please enter all valid registration details.");
+  }
+
+  if (dateOfBirth) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirth);
+    if (!match) {
+      throw new Error("Please enter a valid date of birth.");
+    }
+
+    const [, yearText, monthText, dayText] = match;
+    const year = Number(yearText);
+    const month = Number(monthText);
+    const day = Number(dayText);
+    const birthDate = new Date(year, month - 1, day);
+    const today = new Date();
+    let calculatedAge = today.getFullYear() - year;
+    if (
+      today.getMonth() < month - 1 ||
+      (today.getMonth() === month - 1 && today.getDate() < day)
+    ) {
+      calculatedAge -= 1;
+    }
+
+    if (
+      birthDate.getFullYear() !== year ||
+      birthDate.getMonth() !== month - 1 ||
+      birthDate.getDate() !== day ||
+      dateOfBirth > [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, "0"),
+        String(today.getDate()).padStart(2, "0"),
+      ].join("-") ||
+      calculatedAge !== age
+    ) {
+      throw new Error("Please enter a valid date of birth and age.");
+    }
   }
 
   const allowedGenders = [
@@ -41,8 +88,8 @@ export async function registerWithEmail(
     throw new Error("Please select a valid gender.");
   }
 
-  if (password.length < 8) {
-    throw new Error("Password must be at least 8 characters.");
+  if (password.length < 6) {
+    throw new Error("Password must be at least 6 characters.");
   }
 
   const { data, error } = await supabase.auth.signUp({
@@ -51,10 +98,14 @@ export async function registerWithEmail(
     options: {
       data: {
         full_name: cleanName,
-        phone: cleanPhone,
+        phone: `+91${phoneDigits}`,
         age,
         state: cleanState,
+        district: cleanDistrict,
+        mandal: cleanMandal,
+        grama_panchayat: cleanGramPanchayat,
         gender,
+        ...(dateOfBirth ? { date_of_birth: dateOfBirth } : {}),
       },
     },
   });
@@ -114,6 +165,9 @@ export async function verifySignupOtp(
         phone: metadata.phone,
         age: metadata.age,
         state: metadata.state,
+        district: metadata.district,
+        mandal: metadata.mandal ?? null,
+        grama_panchayat: metadata.grama_panchayat ?? null,
         gender: metadata.gender,
         role: "user",
         status: "active",

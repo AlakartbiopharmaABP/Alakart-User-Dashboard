@@ -1,5 +1,6 @@
 import {
   BrowserRouter,
+  Navigate,
   Routes,
   Route,
 } from "react-router-dom";
@@ -30,7 +31,13 @@ import ContactUs from "./pages/ContactUs";
 import PublicLanding from "./pages/PublicLanding";
 
 function RootRoute() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const {
+    isAuthenticated,
+    isLoading,
+    doshaAssessmentStatus,
+    doshaAssessmentError,
+    retryDoshaAssessmentStatus,
+  } = useAuth();
 
   if (isLoading) {
     return (
@@ -40,7 +47,119 @@ function RootRoute() {
     );
   }
 
-  return isAuthenticated ? <Home /> : <PublicLanding />;
+  if (!isAuthenticated) return <PublicLanding />;
+
+  if (
+    doshaAssessmentStatus === "idle" ||
+    doshaAssessmentStatus === "loading"
+  ) {
+    return <DoshaStatusScreen />;
+  }
+
+  if (doshaAssessmentStatus === "error") {
+    return (
+      <DoshaStatusScreen
+        error={doshaAssessmentError}
+        onRetry={retryDoshaAssessmentStatus}
+      />
+    );
+  }
+
+  return doshaAssessmentStatus === "completed" ? (
+    <Home />
+  ) : (
+    <Navigate
+      to="/dosha-assessment"
+      replace
+      state={{ from: "/profile" }}
+    />
+  );
+}
+
+function DoshaAssessmentRoute() {
+  const {
+    doshaAssessmentStatus,
+    doshaAssessmentError,
+    retryDoshaAssessmentStatus,
+  } = useAuth();
+
+  if (
+    doshaAssessmentStatus === "idle" ||
+    doshaAssessmentStatus === "loading"
+  ) {
+    return <DoshaStatusScreen />;
+  }
+
+  if (doshaAssessmentStatus === "error") {
+    return (
+      <DoshaStatusScreen
+        error={doshaAssessmentError}
+        onRetry={retryDoshaAssessmentStatus}
+      />
+    );
+  }
+
+  if (doshaAssessmentStatus === "completed") {
+    return <Navigate to="/" replace />;
+  }
+
+  return <DoshaAssessment />;
+}
+
+function DoshaStatusScreen({
+  error,
+  onRetry,
+}: {
+  error?: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <main
+      role={error ? undefined : "status"}
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        alignItems: "center",
+        gap: 12,
+        color: "var(--alakart-primary-green)",
+        background: "#f7f9f4",
+        padding: 24,
+        textAlign: "center",
+      }}
+    >
+      {error ? (
+        <>
+          <p role="alert">
+            Unable to verify your Dosha assessment: {error}
+          </p>
+          <button type="button" onClick={onRetry}>
+            Try again
+          </button>
+        </>
+      ) : (
+        <>
+          <div
+            style={{
+              width: 34,
+              height: 34,
+              border: "3px solid #dce9df",
+              borderTopColor: "var(--alakart-primary-green)",
+              borderRadius: "50%",
+              animation: "abp-auth-spin .8s linear infinite",
+            }}
+          />
+          <p>Checking your Dosha assessment...</p>
+          <style>{`
+            @keyframes abp-auth-spin {
+              to { transform: rotate(360deg); }
+            }
+          `}</style>
+        </>
+      )}
+    </main>
+  );
 }
 
 function App() {
@@ -86,7 +205,7 @@ function App() {
             path="/dosha-assessment"
             element={
               <ProtectedRoute>
-                <DoshaAssessment />
+                <DoshaAssessmentRoute />
               </ProtectedRoute>
             }
           />

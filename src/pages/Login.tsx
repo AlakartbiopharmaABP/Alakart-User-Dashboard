@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { useLocation, useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeft,
   Eye,
@@ -17,23 +17,8 @@ import { supabase } from "../lib/supabase";
 import loginHealthcarePhoto from "../assets/login-healthcare-professional.webp";
 import brandLogo from "../assets/abap-logo-transparent.png";
 
-function getSafeRedirectPath(fromPath?: string) {
-  if (
-    !fromPath ||
-    !fromPath.startsWith("/") ||
-    fromPath.startsWith("//") ||
-    fromPath === "/login" ||
-    fromPath === "/register"
-  ) {
-    return "/";
-  }
-
-  return fromPath;
-}
-
 export default function Login() {
   const navigate = useNavigate();
-  const location = useLocation();
   const shouldReduceMotion = useReducedMotion();
 
   const [email, setEmail] = useState("");
@@ -43,10 +28,6 @@ export default function Login() {
   const [successMessage, setSuccessMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
-
-  const fromPath = (
-    location.state as { from?: { pathname?: string } } | null
-  )?.from?.pathname;
 
   async function handleLogin() {
     if (!email.trim() || !password) {
@@ -61,9 +42,7 @@ export default function Login() {
 
       await loginWithEmail(email.trim(), password);
 
-      navigate(getSafeRedirectPath(fromPath), {
-        replace: true,
-      });
+      navigate("/", { replace: true });
     } catch (err) {
       setLoginError(
         err instanceof Error

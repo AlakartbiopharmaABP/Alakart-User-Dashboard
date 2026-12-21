@@ -632,7 +632,7 @@ export default function MyHealthRecords() {
               onRetry={retry}
             />
             <CategoryCard
-              title="Medical Documents"
+              title="Your documents"
               description="Scans, summaries and other records"
               count={recordCounts.medicalDocuments}
               icon={Files}

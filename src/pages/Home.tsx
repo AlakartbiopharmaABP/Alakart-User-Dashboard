@@ -4,22 +4,12 @@ import { motion, useReducedMotion } from "motion/react";
 import sitaIcon from "../assets/sita-icon.png";
 import dashboardHeroImage from "../assets/dashboard-hero-consultation.jpg";
 import {
-    Cloud,
-    CloudDrizzle,
-    CloudFog,
-    CloudLightning,
-    CloudRain,
-    CloudSnow,
-    CloudSun,
     ArrowRight,
     HeartPulse,
-    MapPin,
-    Moon,
-    Sun,
-    type LucideIcon,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
+import WeatherWellnessModal from "../components/WeatherWellnessModal";
 import HealthOverview from "../components/HealthOverview";
 import ExploreServices from "../components/ExploreServices";
 import MyHealthRecords from "../components/MyHealthRecords";
@@ -38,30 +28,16 @@ import {
 import { loginWithEmail } from "../services/authService";
 import {
     findCityLocation,
-    getAyurvedicRemedy,
     getCurrentCoordinates,
     getCurrentWeather,
     getLocationName,
     type CurrentWeather,
-    type WeatherIconName,
     type WeatherLocation,
 } from "../services/weatherService";
 
 import type {
     UserProfile,
 } from "../types/home";
-
-const WEATHER_ICONS: Record<WeatherIconName, LucideIcon> = {
-    sun: Sun,
-    moon: Moon,
-    "partly-cloudy": CloudSun,
-    cloud: Cloud,
-    fog: CloudFog,
-    drizzle: CloudDrizzle,
-    rain: CloudRain,
-    snow: CloudSnow,
-    thunderstorm: CloudLightning,
-};
 
 export default function Home() {
     const navigate = useNavigate();
@@ -246,6 +222,13 @@ export default function Home() {
         void refreshCurrentWeather();
     }
 
+    const closeWeatherModal = useCallback(() => {
+        setShowWeatherModal(false);
+        weatherAbortController.current?.abort();
+        weatherAbortController.current = null;
+        setWeatherLoading(false);
+    }, []);
+
     // Initial load and authentication/realtime listeners
     useEffect(() => {
         void loadHomeData();
@@ -309,9 +292,6 @@ export default function Home() {
         setLoginError("");
         setShowLogin(false);
     }
-
-    const WeatherIcon = weather ? WEATHER_ICONS[weather.icon] : CloudSun;
-    const remedy = weather ? getAyurvedicRemedy(weather) : null;
 
     function openLogin() {
         setLoginError("");
@@ -796,107 +776,314 @@ export default function Home() {
                     backdrop-filter: blur(3px);
                 }
 
-                .abp-weather-dialog {
-                    width: 100%;
-                    max-width: 640px;
-                    max-height: calc(100vh - 48px);
-                    overflow-y: auto;
-                    border: 1px solid #e2e9e2;
-                    border-radius: 28px;
-                    background: white;
-                    box-shadow: 0 20px 60px #0003;
-                }
-
-                .abp-weather-current {
-                    display: grid;
-                    grid-template-columns: 112px minmax(0, 1fr);
-                    align-items: center;
-                    gap: 22px;
-                    padding: 34px 40px;
-                    background: #fff2e8;
-                }
-
-                .abp-weather-current-icon {
+                .abp-wellness-360-overlay {
+                    position: fixed;
+                    inset: 0;
+                    z-index: 120;
                     display: grid;
                     place-items: center;
-                    color: #edae1e;
+                    overflow-y: auto;
+                    padding: 16px;
+                    background: rgba(15, 29, 19, .48);
+                    backdrop-filter: blur(3px);
                 }
 
-                .abp-weather-temperature {
-                    margin: 0;
-                    color: #193b2a;
-                    font-size: 42px;
-                    line-height: 1.1;
+                .abp-wellness-360-dialog {
+                    width: min(100%, 760px);
+                    max-height: calc(100dvh - 32px);
+                    overflow-y: auto;
+                    border: 1px solid #dce8df;
+                    border-radius: 17px;
+                    background: #fff;
+                    box-shadow: 0 24px 70px rgba(13, 36, 20, .25);
                 }
 
-                .abp-weather-condition {
-                    margin: 10px 0 0;
-                    color: #52665a;
-                    font-size: 17px;
-                    font-weight: 600;
-                    line-height: 1.5;
-                }
-
-                .abp-weather-location {
+                .abp-wellness-360-header {
                     display: flex;
+                    min-height: 66px;
                     align-items: center;
-                    gap: 6px;
-                    margin: 7px 0 0;
-                    color: #52665a;
-                    font-size: 13px;
-                }
-
-                .abp-weather-body {
-                    padding: 28px 40px 34px;
-                }
-
-                .abp-weather-body h3 {
-                    margin: 0 0 14px;
-                    color: var(--alakart-primary-green);
-                    font-size: 20px;
-                }
-
-                .abp-weather-remedy-text {
-                    margin: 0;
-                    color: #25372c;
-                    font-size: 16px;
-                    line-height: 1.65;
-                }
-
-                .abp-weather-tags {
-                    display: flex;
-                    flex-wrap: wrap;
                     gap: 12px;
-                    margin: 22px 0 26px;
+                    padding: 10px 18px;
+                    border-bottom: 1px solid #dcece0;
+                    background: linear-gradient(110deg, #f1f8f2, #e4f3e8);
                 }
 
-                .abp-weather-tag {
-                    display: inline-flex;
+                .abp-wellness-360-header h2 {
+                    display: flex;
+                    flex: 1;
                     align-items: center;
+                    gap: 9px;
+                    margin: 0;
+                    color: #175c35;
+                    font-size: 16px;
+                    font-weight: 750;
+                }
+
+                .abp-wellness-360-close {
+                    display: grid;
+                    width: 30px;
+                    height: 30px;
+                    flex: 0 0 30px;
+                    place-items: center;
+                    border: 0;
+                    border-radius: 50%;
+                    background: transparent;
+                    color: #52665a;
+                    cursor: pointer;
+                    font: inherit;
+                    font-size: 24px;
+                    line-height: 1;
+                }
+
+                .abp-wellness-360-close:hover {
+                    background: #dcece0;
+                }
+
+                .abp-wellness-360-content {
+                    padding: 16px 20px 18px;
+                }
+
+                .abp-wellness-360-location {
+                    display: grid;
+                    gap: 3px;
+                    margin-bottom: 12px;
+                    text-align: center;
+                }
+
+                .abp-wellness-360-location strong {
+                    color: #202b24;
+                    font-size: 18px;
+                }
+
+                .abp-wellness-360-location span {
+                    color: #59665d;
+                    font-size: 12px;
+                }
+
+                .abp-wellness-360-demo {
+                    margin: 0 0 12px;
+                    padding: 8px 11px;
+                    border: 1px solid #f1e0a6;
+                    border-radius: 10px;
+                    background: #fff5ce;
+                    color: #725b22;
+                    font-size: 11px;
+                    line-height: 1.4;
+                    text-align: center;
+                }
+
+                .abp-wellness-360-grid {
+                    display: grid;
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                    gap: 10px;
+                }
+
+                .abp-wellness-360-card {
+                    min-width: 0;
+                    min-height: 118px;
+                    padding: 11px;
+                    border: 1px solid #d5e1d8;
+                    border-radius: 11px;
+                    background: linear-gradient(145deg, #fff, #fbfdfb);
+                }
+
+                .abp-wellness-360-card-icon {
+                    display: grid;
+                    width: 30px;
+                    height: 30px;
+                    place-items: center;
+                    margin-bottom: 6px;
+                    border-radius: 9px;
+                    background: #eaf4ec;
+                    color: #34704a;
+                }
+
+                .abp-wellness-360-card h3 {
+                    margin: 0 0 4px;
+                    color: #26372c;
+                    font-size: 12px;
+                    font-weight: 750;
+                }
+
+                .abp-wellness-360-card p {
+                    margin: 0;
+                    color: #3e4b42;
+                    font-size: 11px;
+                    line-height: 1.4;
+                }
+
+                .abp-wellness-360-card-meta {
+                    display: block;
+                    margin-top: 5px;
+                    color: #66776c;
+                    font-size: 10px;
+                }
+
+                .abp-wellness-360-disclaimer {
+                    margin: 10px 0 0;
+                    color: #6a776e;
+                    font-size: 10px;
+                    line-height: 1.4;
+                    text-align: center;
+                }
+
+                .abp-wellness-360-actions {
+                    display: grid;
+                    gap: 8px;
+                    margin-top: 13px;
+                }
+
+                .abp-wellness-360-primary,
+                .abp-wellness-360-secondary {
+                    display: flex;
+                    min-height: 42px;
+                    align-items: center;
+                    justify-content: center;
                     gap: 7px;
-                    padding: 10px 15px;
-                    border-radius: 999px;
-                    background: #fff0e4;
-                    color: #ad571e;
-                    font-size: 14px;
+                    border-radius: 9px;
+                    cursor: pointer;
+                    font: inherit;
+                    font-size: 12px;
                     font-weight: 700;
                 }
 
-                .abp-weather-tag-herb {
-                    background: #edf5ed;
-                    color: var(--alakart-primary-green);
+                .abp-wellness-360-primary {
+                    border: 0;
+                    background: var(--alakart-primary-green);
+                    color: white;
                 }
 
-                .abp-weather-disclaimer {
-                    margin: 16px 0 0;
-                    color: #758178;
-                    font-size: 12px;
-                    line-height: 1.5;
+                .abp-wellness-360-primary:hover {
+                    background: #0c4220;
+                }
+
+                .abp-wellness-360-secondary {
+                    border: 1px solid #d5ded7;
+                    background: #fff;
+                    color: #35433a;
+                }
+
+                .abp-wellness-360-secondary:hover {
+                    background: #f7faf7;
+                    border-color: #b7c9bb;
+                }
+
+                .abp-wellness-360-close:focus-visible,
+                .abp-wellness-360-primary:focus-visible,
+                .abp-wellness-360-secondary:focus-visible {
+                    outline: 3px solid #8cc99a;
+                    outline-offset: 3px;
+                }
+
+                .abp-weather-dialog {
+                    width: 100%;
+                    max-width: 430px;
+                    max-height: calc(100vh - 36px);
+                    overflow-y: auto;
+                    border: 1px solid #e2e9e2;
+                    border-radius: 20px;
+                    background: white;
+                    box-shadow: 0 24px 70px rgba(13, 36, 20, .24);
+                }
+
+                .abp-weather-header {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 10px;
+                    min-height: 64px;
+                    padding: 11px 18px;
+                    border-bottom: 1px solid #dcece0;
+                    background: linear-gradient(110deg, #f1f8f2, #e4f3e8);
+                }
+
+                .abp-weather-live-title {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 8px;
+                    color: #175c35;
+                    font-size: 15px;
+                    font-weight: 750;
+                }
+
+                .abp-weather-pulse {
+                    position: relative;
+                    display: grid;
+                    flex: 0 0 48px;
+                    width: 48px;
+                    height: 42px;
+                    place-items: center;
+                    color: #438d61;
+                }
+
+                .abp-weather-pulse::before,
+                .abp-weather-pulse::after {
+                    position: absolute;
+                    width: 24px;
+                    height: 32px;
+                    border: 2px solid currentColor;
+                    border-top-color: transparent;
+                    border-bottom-color: transparent;
+                    border-radius: 50%;
+                    content: "";
+                    animation: abp-location-pulse 1.8s ease-out infinite;
+                }
+
+                .abp-weather-pulse::after {
+                    width: 38px;
+                    height: 42px;
+                    animation-delay: .35s;
+                }
+
+                .abp-weather-pulse span {
+                    z-index: 1;
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 50%;
+                    background: #17653a;
+                    box-shadow: 0 0 0 4px #17653a25;
+                }
+
+                @keyframes abp-location-pulse {
+                    0%, 100% { opacity: .35; transform: scale(.88); }
+                    50% { opacity: .9; transform: scale(1); }
+                }
+
+                .abp-weather-summary {
+                    padding: 17px 20px 5px;
+                    text-align: center;
+                }
+
+                .abp-weather-summary h2 {
+                    margin: 0;
+                    color: #202b24;
+                    font-size: 19px;
+                    font-weight: 750;
+                    line-height: 1.35;
+                }
+
+                .abp-weather-summary p {
+                    margin: 4px 0 0;
+                    color: #59665d;
+                    font-size: 13px;
+                }
+
+                .abp-weather-summary-meta {
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 6px;
+                }
+
+                .abp-weather-body {
+                    padding: 12px 20px 20px;
+                    text-align: center;
                 }
 
                 .abp-weather-message {
-                    margin: 0 0 16px;
+                    margin: 0 0 11px;
                     color: #66786c;
+                    font-size: 12px;
                     line-height: 1.5;
                     overflow-wrap: anywhere;
                 }
@@ -909,7 +1096,7 @@ export default function Home() {
                     display: flex;
                     gap: 9px;
                     width: 100%;
-                    margin-top: 14px;
+                    margin-top: 12px;
                 }
 
                 .abp-weather-city-form .abp-input {
@@ -919,13 +1106,14 @@ export default function Home() {
 
                 .abp-weather-city-submit {
                     flex: 0 0 auto;
-                    min-height: 48px;
-                    padding: 0 16px;
+                    min-height: 42px;
+                    padding: 0 12px;
                     border: 0;
-                    border-radius: 11px;
+                    border-radius: 10px;
                     background: var(--alakart-primary-green);
                     color: white;
                     font: inherit;
+                    font-size: 12px;
                     font-weight: 700;
                     cursor: pointer;
                 }
@@ -935,20 +1123,69 @@ export default function Home() {
                     cursor: not-allowed;
                 }
 
-                .abp-weather-done {
+                .abp-weather-actions {
                     display: block;
-                    width: 96%;
-                    min-height: 64px;
-                    margin-right: auto;
-                    margin-left: auto;
+                    margin-top: 15px;
+                }
+
+                .abp-weather-primary,
+                .abp-weather-secondary {
+                    display: flex;
+                    width: 100%;
+                    align-items: center;
+                    justify-content: center;
+                    cursor: pointer;
+                    font: inherit;
+                }
+
+                .abp-weather-primary {
+                    min-height: 52px;
+                    flex-direction: column;
+                    gap: 2px;
                     border: 0;
-                    border-radius: 18px;
+                    border-radius: 11px;
                     background: var(--alakart-primary-green);
                     color: white;
-                    font: inherit;
-                    font-size: 16px;
-                    font-weight: 800;
-                    cursor: pointer;
+                    font-size: 13px;
+                    font-weight: 750;
+                }
+
+                .abp-weather-primary span {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 5px;
+                }
+
+                .abp-weather-primary small {
+                    color: #d3e6d9;
+                    font-size: 10px;
+                    font-weight: 500;
+                }
+
+                .abp-weather-secondary {
+                    min-height: 42px;
+                    margin-top: 9px;
+                    border: 1px solid #d5ded7;
+                    border-radius: 10px;
+                    background: #fff;
+                    color: #35433a;
+                    font-size: 12px;
+                    font-weight: 650;
+                }
+
+                .abp-weather-primary:hover {
+                    background: #0c4220;
+                }
+
+                .abp-weather-secondary:hover {
+                    background: #f7faf7;
+                    border-color: #b7c9bb;
+                }
+
+                .abp-weather-primary:focus-visible,
+                .abp-weather-secondary:focus-visible {
+                    outline: 3px solid #8cc99a;
+                    outline-offset: 3px;
                 }
 
                 .abp-modal-head {
@@ -1024,6 +1261,10 @@ export default function Home() {
                 @media (max-width: 1000px) {
                     .abp-main {
                         padding: 25px 22px 55px;
+                    }
+
+                    .abp-wellness-360-grid {
+                        grid-template-columns: repeat(2, minmax(0, 1fr));
                     }
 
                     .abp-section {
@@ -1197,66 +1438,46 @@ export default function Home() {
                         padding: 23px;
                     }
 
-                    .abp-weather {
-                        width: 52px;
-                        height: 52px;
-                    }
-
                     .abp-weather-overlay {
                         padding: 16px;
                     }
 
                     .abp-weather-dialog {
-                        max-height: calc(100vh - 32px);
-                        border-radius: 24px;
+                        max-height: calc(100dvh - 32px);
+                        border-radius: 18px;
                     }
 
-                    .abp-weather-current {
-                        grid-template-columns: 72px minmax(0, 1fr);
-                        gap: 14px;
-                        padding: 24px 20px;
+                    .abp-weather-header {
+                        min-height: 58px;
+                        padding: 9px 14px;
                     }
 
-                    .abp-weather-current-icon svg {
-                        width: 60px;
-                        height: 60px;
+                    .abp-weather-live-title {
+                        font-size: 13px;
                     }
 
-                    .abp-weather-temperature {
-                        font-size: 34px;
+                    .abp-weather-summary {
+                        padding: 15px 15px 4px;
                     }
 
-                    .abp-weather-condition {
+                    .abp-weather-summary h2 {
                         font-size: 14px;
                     }
 
                     .abp-weather-body {
-                        padding: 22px 20px 24px;
+                        padding: 10px 15px 16px;
                     }
 
-                    .abp-weather-body h3 {
-                        font-size: 19px;
+                    .abp-weather-primary {
+                        min-height: 48px;
                     }
 
-                    .abp-weather-remedy-text {
-                        font-size: 14px;
+                    .abp-weather-secondary {
+                        min-height: 40px;
                     }
 
-                    .abp-weather-tags {
-                        gap: 8px;
-                        margin: 18px 0 20px;
-                    }
-
-                    .abp-weather-tag {
-                        padding: 8px 11px;
-                        font-size: 12px;
-                    }
-
-                    .abp-weather-done {
+                    .abp-weather-actions {
                         width: 100%;
-                        min-height: 54px;
-                        border-radius: 15px;
-                        font-size: 15px;
                     }
 
                     .abp-weather-city-form {
@@ -1265,6 +1486,24 @@ export default function Home() {
 
                     .abp-weather-city-submit {
                         width: 100%;
+                    }
+                }
+
+                @media (max-width: 420px) {
+                    .abp-wellness-360-overlay {
+                        padding: 8px;
+                    }
+
+                    .abp-wellness-360-content {
+                        padding: 12px;
+                    }
+
+                    .abp-wellness-360-grid {
+                        grid-template-columns: minmax(0, 1fr);
+                    }
+
+                    .abp-wellness-360-card {
+                        min-height: 0;
                     }
                 }
 
@@ -1493,52 +1732,6 @@ export default function Home() {
                     height: 3px;
                     border-radius: 50%;
                     background: #a9b5a9;
-                }
-
-                .abp-hero-panel .abp-weather {
-                    position: static;
-                    display: inline-flex;
-                    width: auto;
-                    height: auto;
-                    flex: 0 0 auto;
-                    align-items: center;
-                    gap: 7px;
-                    padding: 9px 11px;
-                    border: 1px solid #dce5dc;
-                    border-radius: 10px;
-                    background: #fff;
-                    box-shadow: none;
-                    color: #244333;
-                    font-size: 10px;
-                    font-weight: 700;
-                    white-space: nowrap;
-                }
-
-                .abp-hero-panel .abp-weather:hover {
-                    transform: none;
-                    border-color: #b6cdb9;
-                    background: #fbfdfb;
-                    box-shadow: none;
-                }
-
-                .abp-hero-panel .abp-weather-icon {
-                    color: #bd8a2f;
-                }
-
-                .abp-weather {
-                    position: relative;
-                    z-index: 1;
-                    width: 54px;
-                    height: 54px;
-                    border: 1px solid rgba(255, 255, 255, .72);
-                    background: rgba(255, 255, 255, .96);
-                    box-shadow: 0 8px 20px rgba(0, 0, 0, .13);
-                    transition: transform .2s ease, box-shadow .2s ease;
-                }
-
-                .abp-weather:hover {
-                    transform: translateY(-2px);
-                    box-shadow: 0 11px 24px rgba(0, 0, 0, .17);
                 }
 
                 .abp-section {
@@ -1883,7 +2076,6 @@ export default function Home() {
                 .abp-link:focus-visible,
                 .abp-hero-primary:focus-visible,
                 .abp-hero-secondary:focus-visible,
-                .abp-weather:focus-visible,
                 .abp-explore-card:focus-visible,
                 .abp-category:focus-visible,
                 .abp-chat:focus-visible {
@@ -1956,11 +2148,6 @@ export default function Home() {
                     .abp-welcome .abp-hero-panel p {
                         margin-top: 9px;
                         font-size: 12px;
-                    }
-
-                    .abp-weather {
-                        width: 48px;
-                        height: 48px;
                     }
 
                     .abp-hero-greeting {
@@ -2302,6 +2489,7 @@ export default function Home() {
                 isLoggedIn={!!profile}
                 onLogin={openLogin}
                 onLogout={() => void handleLogout()}
+                onLocationClick={openWeatherModal}
             />
 
             <main className="abp-main">
@@ -2372,21 +2560,6 @@ export default function Home() {
                             <span className="abp-hero-panel-caption">
                                 Care <span /> Wellness <span /> Health records
                             </span>
-                            <button
-                                type="button"
-                                className="abp-weather"
-                                title="Open current weather"
-                                aria-label={weather
-                                    ? `Open weather details: ${Math.round(weather.temperatureC)} degrees Celsius, ${weather.condition}, ${weather.location.name}`
-                                    : "Detect current location and open weather"}
-                                aria-haspopup="dialog"
-                                aria-controls="abp-weather-dialog"
-                                aria-busy={weatherLoading}
-                                onClick={openWeatherModal}
-                            >
-                                <span className="abp-weather-icon"><WeatherIcon size={18} /></span>
-                                <span>Local weather</span>
-                            </button>
                         </div>
                     </div>
                 </section>
@@ -2490,85 +2663,19 @@ export default function Home() {
 
 
             {showWeatherModal && (
-                <div
-                    className="abp-weather-overlay"
-                    onMouseDown={(event) => {
-                        if (event.target === event.currentTarget) setShowWeatherModal(false);
-                    }}
-                >
-                    <section
-                        className="abp-weather-dialog"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="abp-weather-title"
-                        id="abp-weather-dialog"
-                    >
-                        <div className="abp-weather-current">
-                            <span className="abp-weather-current-icon"><WeatherIcon size={82} /></span>
-                            <div>
-                                <h2 className="abp-weather-temperature" id="abp-weather-title">
-                                    {weather ? `${Math.round(weather.temperatureC)}°C` : weatherLoading ? "…" : "Weather"}
-                                </h2>
-                                <p className="abp-weather-condition">
-                                    {weather?.condition || (weatherLoading ? "Getting current conditions…" : "Current conditions unavailable")}
-                                </p>
-                                <p className="abp-weather-location">
-                                    <MapPin size={16} /> {weather?.location.name || "Location not set"}
-                                </p>
-                                {weather?.location.attribution && (
-                                    <p className="abp-weather-disclaimer">
-                                        Location data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{weather.location.attribution}</a>
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="abp-weather-body">
-                            <h3>Ayurvedic Remedy for Today</h3>
-                            {weatherLoading && <p className="abp-weather-message" role="status">Detecting location and fetching current conditions…</p>}
-                            {weatherError && <p className="abp-weather-message error" role="alert">{weatherError}</p>}
-                            {weatherNotice && <p className="abp-weather-message">{weatherNotice}</p>}
-
-                            {weather && remedy && (
-                                <>
-                                    <p className="abp-weather-remedy-text">{remedy.text}</p>
-                                    <div className="abp-weather-tags">
-                                        <span className="abp-weather-tag">{remedy.dosha} · Weather focus</span>
-                                        <span className="abp-weather-tag abp-weather-tag-herb">Herb: {remedy.herb}</span>
-                                    </div>
-                                    <p className="abp-weather-disclaimer">
-                                        General wellness suggestion only, not medical advice or a personal dosha assessment.
-                                    </p>
-                                </>
-                            )}
-
-                            {showCityPicker && (
-                                <form className="abp-weather-city-form" onSubmit={(event) => void handleCitySearch(event)}>
-                                    <input
-                                        className="abp-input"
-                                        aria-label="City for weather"
-                                        placeholder="Enter a city"
-                                        value={citySearch}
-                                        onChange={(event) => setCitySearch(event.target.value)}
-                                        required
-                                    />
-                                    <button className="abp-weather-city-submit" type="submit" disabled={citySearchLoading}>
-                                        {citySearchLoading ? "Searching…" : "Use this city"}
-                                    </button>
-                                </form>
-                            )}
-
-                            <button
-                                className="abp-weather-done"
-                                type="button"
-                                onClick={() => setShowWeatherModal(false)}
-                                style={{ marginTop: 20 }}
-                            >
-                                Got it, thanks!
-                            </button>
-                        </div>
-                    </section>
-                </div>
+                <WeatherWellnessModal
+                    weather={weather}
+                    weatherLoading={weatherLoading}
+                    weatherError={weatherError}
+                    weatherNotice={weatherNotice}
+                    showCityPicker={showCityPicker}
+                    citySearch={citySearch}
+                    citySearchLoading={citySearchLoading}
+                    onCitySearch={(event) => void handleCitySearch(event)}
+                    onCitySearchChange={setCitySearch}
+                    onRefresh={refreshCurrentWeather}
+                    onClose={closeWeatherModal}
+                />
             )}
 
             {/* Login modal - no web signup */}

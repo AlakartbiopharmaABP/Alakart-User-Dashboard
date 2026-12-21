@@ -1,10 +1,10 @@
 import { useNavigate } from "react-router-dom";
 import {
   ArrowUpRight,
-  CalendarDays,
   CircleHelp,
   FileHeart,
   Headset,
+  Ticket,
 } from "lucide-react";
 
 const SUPPORT_OPTIONS = [
@@ -25,12 +25,12 @@ const SUPPORT_OPTIONS = [
     tone: "faq",
   },
   {
-    title: "Help with Appointments",
-    description: "Open Clinics to find doctors and access your appointment options.",
-    action: "Open Clinics",
-    path: "/clinics",
-    icon: CalendarDays,
-    tone: "appointments",
+    title: "Support Tickets",
+    description: "Raise a support request or review your existing tickets.",
+    action: "View Tickets",
+    path: "/profile",
+    icon: Ticket,
+    tone: "tickets",
   },
   {
     title: "Help with Health Records",
@@ -126,7 +126,7 @@ export default function NeedHelp() {
           color: #456f9c;
         }
 
-        .dashboard-need-help-icon.appointments {
+        .dashboard-need-help-icon.tickets {
           background: #f2edfa;
           color: #6a5799;
         }
@@ -234,7 +234,13 @@ export default function NeedHelp() {
               <button
                 className="dashboard-need-help-action"
                 type="button"
-                onClick={() => navigate(path)}
+                onClick={() =>
+                  path === "/profile"
+                    ? navigate(path, {
+                        state: { from: "/", openSupportTickets: true },
+                      })
+                    : navigate(path)
+                }
               >
                 {action}
                 <ArrowUpRight size={14} aria-hidden="true" />
