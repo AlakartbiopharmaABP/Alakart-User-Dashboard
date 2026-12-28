@@ -19,6 +19,21 @@ export type EditableUserProfileFields = Pick<
   | "district"
 >;
 
+export type HealthHubContentType = "article" | "event" | "update";
+
+export type HealthHubItem = {
+  id: string;
+  title: string | null;
+  content: string | null;
+  event_date: string | null;
+  image_url: string | null;
+  content_type: HealthHubContentType;
+  location: string | null;
+  time_label: string | null;
+  action_url: string | null;
+  created_at: string | null;
+};
+
 // ------------------------------------
 // Get Logged-in User
 // ------------------------------------
@@ -110,37 +125,83 @@ export async function updatePreferredLanguage(
 // ------------------------------------
 // Get Promotional Banners
 // ------------------------------------
-export async function getPromotionalBanners(): Promise<StorageBanner[]
-> {
-  const { data, error } = await supabase.storage
+let promotionalBannersCache: StorageBanner[] | null = null;
+let promotionalBannersRequest: Promise<StorageBanner[]> | null = null;
+
+export function getCachedPromotionalBannerUrl(title: string): string | null {
+  return (
+    promotionalBannersCache?.find((banner) => banner.title === title)
+      ?.image_url ?? null
+  );
+}
+
+export function getPromotionalBanners(): Promise<StorageBanner[]> {
+  if (promotionalBannersCache) {
+    return Promise.resolve(promotionalBannersCache);
+  }
+  if (promotionalBannersRequest) return promotionalBannersRequest;
+
+  promotionalBannersRequest = supabase.storage
     .from("banners")
     .list("", {
       limit: 100,
       sortBy: { column: "name", order: "asc" },
+    })
+    .then(({ data, error }) => {
+      if (error) {
+        console.error("Banner Storage fetch error:", error.message);
+        throw error;
+      }
+
+      const imageFiles = (data ?? []).filter(
+        (file) =>
+          file.name &&
+          /\.(png|jpe?g|webp|gif)$/i.test(file.name),
+      );
+
+      const banners: StorageBanner[] = imageFiles.map((file) => {
+        const { data: publicData } = supabase.storage
+          .from("banners")
+          .getPublicUrl(file.name);
+
+        return {
+          id: file.id ?? file.name,
+          title: file.name,
+          image_url: publicData.publicUrl,
+        };
+      });
+
+      promotionalBannersCache = banners;
+      return banners;
+    })
+    .catch((error: unknown) => {
+      promotionalBannersRequest = null;
+      throw error;
     });
 
+  return promotionalBannersRequest;
+}
+
+export async function getHealthHubItems(
+  contentType: HealthHubContentType,
+): Promise<HealthHubItem[]> {
+  const { data, error } = await supabase
+    .from("alakart_events")
+    .select(
+      "id, title, content, event_date, image_url, content_type, location, time_label, action_url, created_at",
+    )
+    .eq("content_type", contentType)
+    .order("created_at", { ascending: false, nullsFirst: false });
+
   if (error) {
-    console.error("Banner Storage fetch error:", error.message);
+    console.error(
+      `Failed to fetch ${contentType} items from alakart_events:`,
+      error.message,
+    );
     throw error;
   }
 
-  const imageFiles = (data ?? []).filter(
-    (file) =>
-      file.name &&
-      /\.(png|jpe?g|webp|gif)$/i.test(file.name)
-  );
-
-  return imageFiles.map((file) => {
-    const { data: publicData } = supabase.storage
-      .from("banners")
-      .getPublicUrl(file.name);
-
-    return {
-      id: file.id ?? file.name,
-      title: file.name,
-      image_url: publicData.publicUrl,
-    };
-  });
+  return (data ?? []) as HealthHubItem[];
 }
 
 // ------------------------------------

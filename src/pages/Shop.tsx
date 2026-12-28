@@ -6,7 +6,15 @@ import {
   getShopProducts,
   type ShopProduct,
 } from "../services/shopService";
+import {
+  getCachedPromotionalBannerUrl,
+  getPromotionalBanners,
+} from "../services/homeService";
+import { preloadHeroImage } from "../lib/preloadHeroImage";
 import shoppingHeroImage from "../assets/shopping-hero.jpg";
+
+const SHOP_HERO_BANNER_OBJECT =
+  "banner_1797229652445_ABP_Diabcare_Ayurvedic_Wellness_Poster_(1).webp";
 
 const categories = [
   { label: "All Products", value: "all" },
@@ -37,6 +45,46 @@ export default function Shop() {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [heroBannerUrl, setHeroBannerUrl] = useState<string | null>(() =>
+    getCachedPromotionalBannerUrl(SHOP_HERO_BANNER_OBJECT),
+  );
+  const [heroBannerStatus, setHeroBannerStatus] = useState<
+    "loading" | "ready" | "fallback" | "failed"
+  >("loading");
+  if (heroBannerUrl) preloadHeroImage(heroBannerUrl);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadHeroBanner() {
+      try {
+        const banners = await getPromotionalBanners();
+        const banner = banners.find(
+          (item) => item.title === SHOP_HERO_BANNER_OBJECT,
+        );
+
+        if (!banner) {
+          throw new Error(
+            `Shop hero banner was not found in Supabase Storage: ${SHOP_HERO_BANNER_OBJECT}`,
+          );
+        }
+
+        if (isActive) {
+          preloadHeroImage(banner.image_url);
+          setHeroBannerUrl(banner.image_url);
+        }
+      } catch (err) {
+        console.error("Shop hero banner loading error:", err);
+        if (isActive) setHeroBannerStatus("fallback");
+      }
+    }
+
+    void loadHeroBanner();
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -140,13 +188,6 @@ export default function Shop() {
     products.map((product) => product.category).filter(Boolean)
   ).size;
 
-  const scrollToShopSection = (sectionId: string) => {
-    document.getElementById(sectionId)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  };
-
   return (
     <>
       <Navbar />
@@ -173,147 +214,44 @@ export default function Shop() {
 
         .shop-hero {
           position: relative;
-          isolation: isolate;
           overflow: hidden;
-          display: flex;
-          width: min(1256px, calc(100vw - 64px));
-          min-height: 400px;
-          align-items: center;
+          width: min(1256px, calc(100vw - 32px));
+          aspect-ratio: 1536 / 1024;
           margin: 0 0 30px 50%;
-          padding: 22px;
+          padding: 0;
           transform: translateX(-50%);
           border: 1px solid #e1eadb;
           border-radius: 24px;
-          background-color: #123b27;
+          background: #f1f5f0;
           box-shadow: 0 16px 38px rgba(34, 78, 47, .12);
-          animation: shop-fade-in .55s ease-out both;
         }
 
-        .shop-hero::before,
-        .shop-hero::after {
+        .shop-hero-image-frame {
           position: absolute;
-          z-index: -1;
           inset: 0;
-          content: "";
-          pointer-events: none;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          border-radius: inherit;
         }
 
-        @media (max-width: 1000px) {
-          .shop-hero {
-            min-height: 380px;
-          }
+        .shop-hero-image {
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+          object-position: center;
         }
 
-        .shop-hero::before {
-          background-image: url(${shoppingHeroImage});
-          background-position: center 48%;
-          background-size: cover;
-        }
-
-        .shop-hero::after {
-          background: linear-gradient(
-            90deg,
-            rgba(9, 43, 26, .94) 0%,
-            rgba(10, 48, 29, .84) 38%,
-            rgba(12, 49, 30, .48) 65%,
-            rgba(10, 39, 24, .2) 100%
-          );
-        }
-
-        .shop-hero-copy {
-          position: relative;
-          z-index: 1;
-          display: flex;
-          max-width: 700px;
-          flex-direction: column;
-          justify-content: center;
-          padding: 30px 18px 30px 32px;
-        }
-
-        .shop-eyebrow {
-          display: inline-flex;
-          align-items: center;
-          gap: 9px;
-          color: rgba(255, 255, 255, .86);
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 1.8px;
-        }
-
-        .shop-eyebrow::before {
-          width: 25px;
-          height: 1px;
-          background: rgba(255, 255, 255, .72);
-          content: "";
-        }
-
-        .shop-hero h1 {
-          max-width: 700px;
-          margin: 15px 0 12px;
-          color: #fff;
-          font-size: clamp(38px, 4.2vw, 53px);
-          font-weight: 760;
-          letter-spacing: -2px;
-          line-height: 1.04;
-        }
-
-        .shop-hero p {
-          max-width: 620px;
-          margin: 0;
-          color: rgba(255, 255, 255, .9);
-          font-size: 15px;
-          line-height: 1.7;
-        }
-
-        .shop-hero-actions {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 12px;
-          margin-top: 23px;
-        }
-
-        .shop-hero-link {
-          display: inline-flex;
-          min-height: 46px;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          padding: 0 18px;
-          border: 1px solid transparent;
-          border-radius: 999px;
+        .shop-hero-image-message {
+          display: grid;
+          width: 100%;
+          height: 100%;
+          place-items: center;
+          padding: 20px;
+          color: #607066;
           font-size: 13px;
-          font-weight: 750;
-          text-decoration: none;
-          transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
-        }
-
-        .shop-hero-primary {
-          background: #fff;
-          box-shadow: 0 8px 18px rgba(0, 0, 0, .16);
-          color: #173b29;
-        }
-
-        .shop-hero-primary:hover {
-          transform: translateY(-2px);
-          background: #edf5ed;
-          box-shadow: 0 11px 22px rgba(0, 0, 0, .2);
-        }
-
-        .shop-hero-secondary {
-          border-color: rgba(255, 255, 255, .72);
-          background: rgba(255, 255, 255, .1);
-          color: #fff;
-        }
-
-        .shop-hero-secondary:hover {
-          transform: translateY(-2px);
-          background: rgba(255, 255, 255, .2);
-        }
-
-        .shop-hero-link:focus-visible {
-          outline: 3px solid #fff;
-          outline-offset: 3px;
+          text-align: center;
         }
 
         #shop-products,
@@ -828,7 +766,6 @@ export default function Shop() {
           cursor: not-allowed;
         }
 
-        .shop-hero-link:focus-visible,
         .shop-category:focus-visible,
         .shop-product-button:focus-visible,
         .shop-retry:focus-visible {
@@ -944,11 +881,6 @@ export default function Shop() {
           to { background-position-x: -200%; }
         }
 
-        @keyframes shop-fade-in {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-
         @keyframes shop-rise {
           from { opacity: 0; translate: 0 10px; }
           to { opacity: 1; translate: 0 0; }
@@ -987,11 +919,6 @@ export default function Shop() {
             gap: 14px;
           }
 
-          .shop-hero {
-            width: calc(100vw - 48px);
-          }
-
-          .shop-hero-copy { padding: 24px 12px 24px 21px; }
           .shop-stats { margin-bottom: 28px; }
         }
 
@@ -1008,50 +935,9 @@ export default function Shop() {
           }
 
           .shop-hero {
-            width: calc(100vw - 32px);
-            min-height: auto;
+            width: calc(100vw - 16px);
             margin-bottom: 22px;
-            padding: 14px;
             border-radius: 20px;
-          }
-
-          .shop-hero::before {
-            background-position: 64% center;
-          }
-
-          .shop-hero::after {
-            background: linear-gradient(
-              90deg,
-              rgba(9, 43, 26, .96) 0%,
-              rgba(10, 48, 29, .88) 65%,
-              rgba(12, 49, 30, .58) 100%
-            );
-          }
-
-          .shop-hero-copy {
-            max-width: 560px;
-            padding: 18px 10px 20px;
-          }
-
-          .shop-hero h1 {
-            margin-top: 12px;
-            font-size: clamp(34px, 9.5vw, 45px);
-            letter-spacing: -1.2px;
-          }
-
-          .shop-hero p {
-            font-size: 13px;
-          }
-
-          .shop-hero-actions {
-            gap: 9px;
-            margin-top: 18px;
-          }
-
-          .shop-hero-link {
-            min-height: 42px;
-            padding: 0 13px;
-            font-size: 11px;
           }
 
           .shop-stats {
@@ -1203,40 +1089,60 @@ export default function Shop() {
 
       <main className="shop-page">
         <div className="shop-container">
-          <section className="shop-hero" aria-labelledby="shop-hero-title">
-            <div className="shop-hero-copy">
-              <div className="shop-eyebrow">
-                YOUR HEALTH, YOUR CHOICE
-              </div>
-              <h1 id="shop-hero-title">Shop Your Health Essentials</h1>
-              <p>
-                Discover trusted healthcare, Ayurvedic and wellness products
-                selected to support your everyday health. Explore quality
-                products and get your health essentials delivered to your
-                doorstep.
-              </p>
-              <div className="shop-hero-actions">
-                <a
-                  className="shop-hero-link shop-hero-primary"
-                  href="#shop-products"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    scrollToShopSection("shop-products");
+          <section className="shop-hero" aria-label="ABP Diabcare hero banner">
+            <div
+              className="shop-hero-image-frame"
+              aria-busy={heroBannerStatus === "loading"}
+            >
+              {heroBannerStatus === "failed" ? (
+                <div className="shop-hero-image-message" role="status">
+                  The Shop banner is temporarily unavailable.
+                </div>
+              ) : heroBannerUrl ? (
+                <img
+                  className="shop-hero-image"
+                  src={heroBannerUrl}
+                  alt="ABP Diabcare Ayurvedic Wellness poster"
+                  width={1536}
+                  height={1024}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                  onLoad={() => setHeroBannerStatus("ready")}
+                  onError={() => {
+                    if (heroBannerUrl) {
+                      console.error(
+                        `Failed to load the Shop hero banner from Supabase Storage: ${SHOP_HERO_BANNER_OBJECT}`,
+                      );
+                      setHeroBannerUrl(null);
+                      setHeroBannerStatus("fallback");
+                    } else {
+                      console.error(
+                        "Failed to load the Shop hero fallback image.",
+                      );
+                      setHeroBannerStatus("failed");
+                    }
                   }}
-                >
-                  Explore Products <span aria-hidden="true">→</span>
-                </a>
-                <a
-                  className="shop-hero-link shop-hero-secondary"
-                  href="#shop-categories"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    scrollToShopSection("shop-categories");
+                />
+              ) : heroBannerStatus === "loading" ? (
+                null
+              ) : (
+                <img
+                  className="shop-hero-image"
+                  src={shoppingHeroImage}
+                  alt="Health and wellness shopping"
+                  width={1536}
+                  height={1024}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                  onLoad={() => setHeroBannerStatus("ready")}
+                  onError={() => {
+                    console.error("Failed to load the Shop hero fallback image.");
+                    setHeroBannerStatus("failed");
                   }}
-                >
-                  Browse Categories
-                </a>
-              </div>
+                />
+              )}
             </div>
           </section>
 

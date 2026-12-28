@@ -11,9 +11,22 @@ export type MobileCamp = {
   status: string;
   vanName: string | null;
   registrationNumber: string | null;
-  equipmentList: unknown;
+  equipmentList: string[];
   mapsUrl: string | null;
 };
+
+export type MobileCampAppointment = {
+  id: string;
+  campId: string;
+  patientId: string;
+  timeSlot: string;
+  testsRequested: string[];
+  status: string;
+  createdAt: string;
+  camp: MobileCamp | null;
+};
+
+export type MobileCampAppointmentStatus = "booked" | "approved";
 
 type CampRow = {
   id: string;
@@ -39,6 +52,43 @@ type CampVanRelationRow = {
   vans: VanRelation | VanRelation[];
 };
 
+type Relation<T> = T | T[] | null;
+
+type MobileCampAppointmentCampRow = {
+  id: string;
+  area_name: string | null;
+  district: string | null;
+  state: string | null;
+  scheduled_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  maps_url: string | null;
+  vans: VanRelation | VanRelation[];
+};
+
+type MobileCampAppointmentRow = {
+  id: string;
+  camp_id: string;
+  patient_id: string;
+  time_slot: string;
+  tests_requested: unknown;
+  status: string;
+  created_at: string;
+  van_camps: Relation<MobileCampAppointmentCampRow>;
+};
+
+function firstRelation<T>(relation: Relation<T>): T | null {
+  return Array.isArray(relation) ? relation[0] ?? null : relation;
+}
+
+function getEquipmentList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (item): item is string => typeof item === "string" && item.trim().length > 0,
+  );
+}
+
 function getTodayDateKey() {
   const today = new Date();
   const year = today.getFullYear();
@@ -47,10 +97,11 @@ function getTodayDateKey() {
   return `${year}-${month}-${day}`;
 }
 
-export async function getScheduledMobileCamps(
-  profileState?: string | null,
-): Promise<{ camps: MobileCamp[]; vanDetailsError: string | null }> {
-  let campQuery = supabase
+export async function getScheduledMobileCamps(): Promise<{
+  camps: MobileCamp[];
+  vanDetailsError: string | null;
+}> {
+  const { data: campData, error: campError } = await supabase
     .from("van_camps")
     .select(
       "id, area_name, district, state, scheduled_date, start_time, end_time, van_id, status, maps_url",
@@ -59,12 +110,6 @@ export async function getScheduledMobileCamps(
     .gte("scheduled_date", getTodayDateKey())
     .order("scheduled_date", { ascending: true });
 
-  const normalizedState = profileState?.trim();
-  if (normalizedState) {
-    campQuery = campQuery.eq("state", normalizedState);
-  }
-
-  const { data: campData, error: campError } = await campQuery;
   if (campError) {
     throw new Error(`Unable to load scheduled mobile camps: ${campError.message}`);
   }
@@ -81,7 +126,7 @@ export async function getScheduledMobileCamps(
     status: camp.status,
     vanName: null,
     registrationNumber: null,
-    equipmentList: null,
+    equipmentList: [],
     mapsUrl: camp.maps_url,
   }));
 
@@ -117,9 +162,115 @@ export async function getScheduledMobileCamps(
         ...camp,
         vanName: van?.name ?? null,
         registrationNumber: van?.registration_number ?? null,
-        equipmentList: van?.equipment_list ?? null,
+        equipmentList: getEquipmentList(van?.equipment_list),
       };
     }),
     vanDetailsError: null,
+  };
+}
+
+export async function getMyMobileCampAppointments(): Promise<
+  MobileCampAppointment[]
+> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw authError;
+  if (!user) throw new Error("Sign in to view your mobile camp appointments.");
+
+  const { data, error } = await supabase
+    .from("van_appointments")
+    .select(
+      "id, camp_id, patient_id, time_slot, tests_requested, status, created_at, van_camps(id, area_name, district, state, scheduled_date, start_time, end_time, status, maps_url, vans(name, registration_number, equipment_list))",
+    )
+    .eq("patient_id", user.id)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new Error(`Unable to load your mobile camp appointments: ${error.message}`);
+  }
+
+  return ((data ?? []) as unknown as MobileCampAppointmentRow[]).map((row) => {
+    const campRow = firstRelation(row.van_camps);
+    const van = campRow
+      ? firstRelation(campRow.vans)
+      : null;
+
+    return {
+      id: row.id,
+      campId: row.camp_id,
+      patientId: row.patient_id,
+      timeSlot: row.time_slot,
+      testsRequested: Array.isArray(row.tests_requested)
+        ? row.tests_requested.filter(
+            (test): test is string => typeof test === "string",
+          )
+        : [],
+      status: row.status,
+      createdAt: row.created_at,
+      camp: campRow
+        ? {
+            id: campRow.id,
+            areaName: campRow.area_name ?? "",
+            district: campRow.district ?? "",
+            state: campRow.state ?? "",
+            scheduledDate: campRow.scheduled_date,
+            startTime: campRow.start_time,
+            endTime: campRow.end_time,
+            status: campRow.status,
+            vanName: van?.name ?? null,
+            registrationNumber: van?.registration_number ?? null,
+            equipmentList: getEquipmentList(van?.equipment_list),
+            mapsUrl: campRow.maps_url,
+          }
+        : null,
+    };
+  });
+}
+
+export async function bookMobileCampAppointment(input: {
+  campId: string;
+  timeSlot: string;
+  testsRequested: string[];
+  status: MobileCampAppointmentStatus;
+}): Promise<MobileCampAppointment> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw authError;
+  if (!user) throw new Error("Sign in before booking a mobile camp appointment.");
+
+  const { data, error } = await supabase
+    .from("van_appointments")
+    .insert({
+      camp_id: input.campId,
+      patient_id: user.id,
+      time_slot: input.timeSlot,
+      tests_requested: input.testsRequested,
+      status: input.status,
+    })
+    .select("id, camp_id, patient_id, time_slot, tests_requested, status, created_at")
+    .single();
+
+  if (error) throw error;
+  if (!data) throw new Error("The mobile camp appointment could not be confirmed.");
+
+  return {
+    id: data.id,
+    campId: data.camp_id,
+    patientId: data.patient_id,
+    timeSlot: data.time_slot,
+    testsRequested: Array.isArray(data.tests_requested)
+      ? data.tests_requested.filter(
+          (test): test is string => typeof test === "string",
+        )
+      : [],
+    status: data.status,
+    createdAt: data.created_at,
+    camp: null,
   };
 }

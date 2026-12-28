@@ -1,13 +1,18 @@
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   verifySignupOtp,
   resendSignupOtp,
 } from "../services/authService";
+import LanguagePicker from "../components/LanguagePicker";
+
+const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function VerifyEmail() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
 
   const email = searchParams.get("email") ?? "";
@@ -15,67 +20,114 @@ export default function VerifyEmail() {
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  const [resendCooldownSeconds, setResendCooldownSeconds] = useState(
+    RESEND_COOLDOWN_SECONDS
+  );
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const verificationCardRef = useRef<HTMLFormElement>(null);
+  const verificationInProgressRef = useRef(false);
+  const resendInProgressRef = useRef(false);
+  const redirectTimeoutRef = useRef<number | null>(null);
 
-  async function handleVerify(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setSuccess("");
+  useEffect(() => {
+    if (resendCooldownSeconds === 0) return;
 
-    if (!/^\d{8}$/.test(otp)) {
-      setError("Please enter all 8 digits.");
+    const timeoutId = window.setTimeout(() => {
+      setResendCooldownSeconds((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [resendCooldownSeconds]);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimeoutRef.current !== null) {
+        window.clearTimeout(redirectTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  function triggerShake() {
+    const card = verificationCardRef.current;
+    if (!card) return;
+
+    card.classList.remove("verify-shake");
+    void card.offsetWidth;
+    card.classList.add("verify-shake");
+  }
+
+  async function verifyCode(code: string) {
+    if (verificationInProgressRef.current) return;
+
+    if (!/^\d{8}$/.test(code)) {
+      setError(t("auth.enterAllDigits"));
+      triggerShake();
       return;
     }
 
+    verificationInProgressRef.current = true;
+    setError("");
+    setSuccess("");
     try {
       setLoading(true);
 
-      await verifySignupOtp(email, otp);
+      await verifySignupOtp(email, code);
 
-      setSuccess("Email verified successfully. Please login.");
+      setSuccess(t("auth.emailVerified"));
 
-      window.setTimeout(() => {
+      redirectTimeoutRef.current = window.setTimeout(() => {
         navigate("/login", { replace: true });
       }, 1200);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Verification failed. Please try again."
+        err instanceof Error &&
+          (err.message.toLowerCase().includes("invalid") ||
+            err.message.toLowerCase().includes("expired") ||
+            err.message.toLowerCase().includes("token"))
+          ? t("auth.codeInvalid")
+          : t("auth.verificationFailed")
       );
+      triggerShake();
     } finally {
       setLoading(false);
+      verificationInProgressRef.current = false;
     }
   }
 
+  async function handleVerify(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await verifyCode(otp);
+  }
+
   async function handleResend() {
+    if (resendInProgressRef.current || resendCooldownSeconds > 0) return;
+
+    resendInProgressRef.current = true;
     setError("");
     setSuccess("");
 
     try {
       setResending(true);
       await resendSignupOtp(email);
-      setSuccess("A new verification code has been sent to your email.");
+      setSuccess(t("auth.newVerificationSent"));
       setOtp("");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to resend verification code."
-      );
+      setResendCooldownSeconds(RESEND_COOLDOWN_SECONDS);
+    } catch {
+      setError(t("auth.resendFailed"));
     } finally {
       setResending(false);
+      resendInProgressRef.current = false;
     }
   }
 
   if (!email) {
     return (
       <div style={{ padding: 30, textAlign: "center" }}>
-        Email address missing. Please register again.
+        {t("auth.registrationMissingEmail")}
         <br />
         <button onClick={() => navigate("/register")}>
-          Go to Registration
+          {t("auth.goToRegistration")}
         </button>
       </div>
     );
@@ -90,6 +142,7 @@ export default function VerifyEmail() {
     <div className="verify-page">
       <style>{`
         .verify-page {
+          position: relative;
           min-height: 100vh;
           display: flex;
           align-items: center;
@@ -100,6 +153,12 @@ export default function VerifyEmail() {
           color: #173d29;
         }
 
+        .verify-language-picker {
+          position: absolute;
+          top: 20px;
+          right: 20px;
+        }
+
         .verify-card {
           width: 100%;
           max-width: 480px;
@@ -108,6 +167,16 @@ export default function VerifyEmail() {
           background: rgba(255,255,255,.94);
           box-shadow: 0 10px 35px rgba(34,75,48,.09);
           text-align: center;
+        }
+
+        .verify-card.verify-shake {
+          animation: verify-shake .45s ease-in-out;
+        }
+
+        @keyframes verify-shake {
+          0%, 100% { transform: translateX(0); }
+          15%, 45%, 75% { transform: translateX(-8px); }
+          30%, 60%, 90% { transform: translateX(8px); }
         }
 
         .verify-icon {
@@ -236,16 +305,24 @@ export default function VerifyEmail() {
         }
       `}</style>
 
-      <form className="verify-card" onSubmit={handleVerify}>
+      <div className="verify-language-picker">
+        <LanguagePicker />
+      </div>
+
+      <form
+        ref={verificationCardRef}
+        className="verify-card"
+        onSubmit={handleVerify}
+      >
         <div className="verify-icon">✉</div>
 
-        <h1>Verify Your Email</h1>
+        <h1>{t("auth.verifyEmailTitle")}</h1>
 
         <div className="verify-description">
-          We've sent an 8-digit verification code to
+          {t("auth.verificationCodeSent")}
           <span className="verify-email">{maskedEmail}</span>
           <span className="verify-hint">
-            Check your inbox and spam folder
+            {t("auth.checkInbox")}
           </span>
         </div>
 
@@ -256,11 +333,16 @@ export default function VerifyEmail() {
           autoComplete="one-time-code"
           maxLength={8}
           value={otp}
-          onChange={(event) =>
-            setOtp(event.target.value.replace(/\D/g, "").slice(0, 8))
-          }
+          onChange={(event) => {
+            const nextOtp = event.target.value.replace(/\D/g, "").slice(0, 8);
+            setOtp(nextOtp);
+            setError("");
+            setSuccess("");
+            if (nextOtp.length === 8) void verifyCode(nextOtp);
+          }}
+          disabled={loading}
           placeholder="••••••••"
-          aria-label="8-digit verification code"
+          aria-label={t("auth.verificationCodeLabel")}
           required
         />
 
@@ -281,17 +363,21 @@ export default function VerifyEmail() {
           type="submit"
           disabled={loading || otp.length !== 8}
         >
-          {loading ? "Verifying..." : "Verify & Continue  →"}
+          {loading ? t("auth.verifying") : t("auth.verifyEmailButton")}
         </button>
 
         <div className="verify-resend">
-          Didn't receive the code?{" "}
+          {t("auth.resendPrompt")}{" "}
           <button
             type="button"
             onClick={() => void handleResend()}
-            disabled={resending}
+            disabled={resending || resendCooldownSeconds > 0}
           >
-            {resending ? "Sending..." : "Resend Code"}
+            {resending
+              ? t("auth.sending")
+              : resendCooldownSeconds > 0
+                ? `${t("auth.resendCode")} (${resendCooldownSeconds}s)`
+                : t("auth.resendCode")}
           </button>
         </div>
       </form>

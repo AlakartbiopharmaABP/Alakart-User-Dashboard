@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
-import sitaIcon from "../assets/sita-icon.png";
-import dashboardHeroImage from "../assets/dashboard-hero-consultation.jpg";
 import {
     ArrowRight,
-    HeartPulse,
+    CalendarDays,
+    Clock3,
+    MapPin,
+    Megaphone,
+    Newspaper,
+    type LucideIcon,
 } from "lucide-react";
+import sitaIcon from "../assets/sita-icon.png";
 import { supabase } from "../lib/supabase";
+import { preloadHeroImage } from "../lib/preloadHeroImage";
 import Navbar from "../components/Navbar";
 import WeatherWellnessModal from "../components/WeatherWellnessModal";
 import HealthOverview from "../components/HealthOverview";
@@ -22,7 +25,12 @@ import SitaChat from "../pages/SitaChat";
 
 import {
     getCurrentUser,
+    getCachedPromotionalBannerUrl,
+    getHealthHubItems,
+    getPromotionalBanners,
     getUserProfile,
+    type HealthHubContentType,
+    type HealthHubItem,
 } from "../services/homeService";
 
 import { loginWithEmail } from "../services/authService";
@@ -39,10 +47,259 @@ import type {
     UserProfile,
 } from "../types/home";
 
+const HOME_HERO_BANNER_OBJECT =
+    "banner_1797229652445_ABP_Diabcare_Ayurvedic_Wellness_Poster_(1).webp";
+
+type HealthHubCategoryState = {
+    status: "loading" | "ready" | "error";
+    items: HealthHubItem[];
+};
+
+type HealthHubState = Record<HealthHubContentType, HealthHubCategoryState>;
+
+const HEALTH_HUB_CATEGORIES: Array<{
+    contentType: HealthHubContentType;
+    title: string;
+    subtitle: string;
+    Icon: LucideIcon;
+}> = [
+    {
+        contentType: "article",
+        title: "Articles",
+        subtitle: "Health tips, wellness guides and more",
+        Icon: Newspaper,
+    },
+    {
+        contentType: "event",
+        title: "Events",
+        subtitle: "Join our upcoming events",
+        Icon: CalendarDays,
+    },
+    {
+        contentType: "update",
+        title: "Updates",
+        subtitle: "Latest news and announcements",
+        Icon: Megaphone,
+    },
+];
+
+function getHealthHubCategoryState(
+    result: PromiseSettledResult<HealthHubItem[]>,
+): HealthHubCategoryState {
+    return result.status === "fulfilled"
+        ? { status: "ready", items: result.value }
+        : { status: "error", items: [] };
+}
+
+function formatHealthHubDate(value: string) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+
+    return new Intl.DateTimeFormat(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+    }).format(date);
+}
+
+function getHealthHubActionUrl(value: string | null) {
+    const href = value?.trim();
+    if (!href) return null;
+
+    try {
+        const url = new URL(href, window.location.origin);
+        return ["http:", "https:", "mailto:", "tel:"].includes(url.protocol)
+            ? href
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+function HealthHubItemImage({
+    imageUrl,
+    title,
+    Icon,
+}: {
+    imageUrl: string | null;
+    title: string;
+    Icon: LucideIcon;
+}) {
+    const [imageFailed, setImageFailed] = useState(false);
+    const src = imageUrl?.trim();
+
+    return (
+        <div className="dashboard-health-hub-item-image">
+            {!src || imageFailed ? (
+                <Icon size={24} aria-hidden="true" />
+            ) : (
+                <img
+                    src={src}
+                    alt={title}
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => setImageFailed(true)}
+                />
+            )}
+        </div>
+    );
+}
+
+function HealthHubItemCard({
+    item,
+    contentType,
+    Icon,
+}: {
+    item: HealthHubItem;
+    contentType: HealthHubContentType;
+    Icon: LucideIcon;
+}) {
+    const title = item.title?.trim() || "Untitled";
+    const actionUrl = getHealthHubActionUrl(item.action_url);
+    const isExternalAction = actionUrl
+        ? (() => {
+            const url = new URL(actionUrl, window.location.origin);
+            return (
+                (url.protocol === "http:" || url.protocol === "https:") &&
+                url.origin !== window.location.origin
+            );
+        })()
+        : false;
+    const actionLabel = {
+        article: "Read article",
+        event: "Register Now",
+        update: "View update",
+    }[contentType];
+
+    const content = (
+        <div className={`dashboard-health-hub-item dashboard-health-hub-item-${contentType}`}>
+            <HealthHubItemImage
+                imageUrl={item.image_url}
+                title={title}
+                Icon={Icon}
+            />
+            <div className="dashboard-health-hub-item-body">
+                <h4>{title}</h4>
+                {item.content?.trim() && <p>{item.content}</p>}
+                {contentType === "event" &&
+                    (item.event_date || item.location?.trim() || item.time_label?.trim()) && (
+                    <div className="dashboard-health-hub-item-meta">
+                        {item.event_date && (
+                            <span>
+                                <CalendarDays size={13} aria-hidden="true" />
+                                Date: {formatHealthHubDate(item.event_date)}
+                            </span>
+                        )}
+                        {item.location?.trim() && (
+                            <span>
+                                <MapPin size={13} aria-hidden="true" />
+                                Location: {item.location}
+                            </span>
+                        )}
+                        {item.time_label?.trim() && (
+                            <span>
+                                <Clock3 size={13} aria-hidden="true" />
+                                Time: {item.time_label}
+                            </span>
+                        )}
+                    </div>
+                )}
+                {actionUrl && (
+                    <span className="dashboard-health-hub-item-action">
+                        {actionLabel}
+                        <ArrowRight size={14} aria-hidden="true" />
+                    </span>
+                )}
+            </div>
+        </div>
+    );
+
+    return actionUrl ? (
+        <a
+            className="dashboard-health-hub-link"
+            href={actionUrl}
+            target={isExternalAction ? "_blank" : undefined}
+            rel={isExternalAction ? "noopener noreferrer" : undefined}
+        >
+            {content}
+        </a>
+    ) : (
+        <div className="dashboard-health-hub-link">
+            {content}
+        </div>
+    );
+}
+
+function HealthHubCategoryCard({
+    contentType,
+    title,
+    subtitle,
+    Icon,
+    category,
+}: {
+    contentType: HealthHubContentType;
+    title: string;
+    subtitle: string;
+    Icon: LucideIcon;
+    category: HealthHubCategoryState;
+}) {
+    const pluralTitle = title.toLowerCase();
+
+    return (
+        <article className={`dashboard-health-hub-card dashboard-health-hub-card-${contentType}`}>
+            <header className="dashboard-health-hub-card-header">
+                <div className="dashboard-health-hub-card-heading">
+                    <span className="dashboard-health-hub-icon" aria-hidden="true">
+                        <Icon size={20} />
+                    </span>
+                    <div className="dashboard-health-hub-card-heading-copy">
+                        <h3>{title}</h3>
+                        <p>{subtitle}</p>
+                    </div>
+                </div>
+            </header>
+            {category.status === "loading" ? (
+                <p className="dashboard-health-hub-state" role="status">
+                    Loading {pluralTitle}...
+                </p>
+            ) : category.status === "error" ? (
+                <p className="dashboard-health-hub-state is-error" role="alert">
+                    Could not load {pluralTitle}. Please try again later.
+                </p>
+            ) : category.items.length === 0 ? (
+                <p className="dashboard-health-hub-state">
+                    No {pluralTitle} available yet.
+                </p>
+            ) : (
+                <div className="dashboard-health-hub-items" aria-live="polite">
+                    {category.items.map((item) => (
+                        <HealthHubItemCard
+                            key={item.id}
+                            item={item}
+                            contentType={contentType}
+                            Icon={Icon}
+                        />
+                    ))}
+                </div>
+            )}
+        </article>
+    );
+}
+
 export default function Home() {
-    const navigate = useNavigate();
-    const prefersReducedMotion = useReducedMotion();
     const [profile, setProfile] = useState<UserProfile | null>(null);
+    const [heroBannerUrl, setHeroBannerUrl] = useState<string | null>(() =>
+        getCachedPromotionalBannerUrl(HOME_HERO_BANNER_OBJECT)?.replace(/\(/g, "%28").replace(/\)/g, "%29") ?? null,
+    );
+    const [heroBannerStatus, setHeroBannerStatus] = useState<
+        "loading" | "ready" | "failed"
+    >("loading");
+    if (heroBannerUrl) preloadHeroImage(heroBannerUrl);
+    const [healthHubData, setHealthHubData] = useState<HealthHubState>({
+        article: { status: "loading", items: [] },
+        event: { status: "loading", items: [] },
+        update: { status: "loading", items: [] },
+    });
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -64,6 +321,70 @@ export default function Home() {
     const weatherAbortController = useRef<AbortController | null>(null);
     const [userId, setUserId] = useState<string | null>(null);
 
+    useEffect(() => {
+        let isActive = true;
+
+        async function loadHeroBanner() {
+            try {
+                const banners = await getPromotionalBanners();
+                const banner = banners.find(
+                    (item) => item.title === HOME_HERO_BANNER_OBJECT,
+                );
+
+                if (!banner) {
+                    console.warn(
+                        `Home hero banner was not found in Supabase Storage: ${HOME_HERO_BANNER_OBJECT}`,
+                    );
+                    if (isActive) setHeroBannerStatus("failed");
+                    return;
+                }
+
+                if (isActive) {
+                    const imageUrl = banner.image_url
+                        .replace(/\(/g, "%28")
+                        .replace(/\)/g, "%29");
+                    preloadHeroImage(imageUrl);
+                    setHeroBannerUrl(imageUrl);
+                }
+            } catch (err) {
+                console.error("Failed to load the Home hero banner:", err);
+                if (isActive) setHeroBannerStatus("failed");
+            }
+        }
+
+        void loadHeroBanner();
+
+        return () => {
+            isActive = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        let isActive = true;
+
+        async function loadHealthHubData() {
+            const results = await Promise.allSettled([
+                getHealthHubItems("article"),
+                getHealthHubItems("event"),
+                getHealthHubItems("update"),
+            ]);
+
+            if (!isActive) return;
+
+            const [articles, events, updates] = results;
+            setHealthHubData({
+                article: getHealthHubCategoryState(articles),
+                event: getHealthHubCategoryState(events),
+                update: getHealthHubCategoryState(updates),
+            });
+        }
+
+        void loadHealthHubData();
+
+        return () => {
+            isActive = false;
+        };
+    }, []);
 
     useEffect(() => {
         const getLoggedInUser = async () => {
@@ -1519,13 +1840,14 @@ export default function Home() {
                 }
 
                 .abp-welcome {
-                    display: grid;
-                    grid-template-columns: minmax(0, 1.12fr) minmax(310px, .88fr);
-                    align-items: stretch;
-                    gap: 26px;
-                    min-height: 330px;
-                    margin-bottom: 30px;
-                    padding: 22px;
+                    position: relative;
+                    width: min(1256px, calc(100vw - 32px));
+                    height: auto;
+                    aspect-ratio: 1536 / 1024;
+                    margin: 0 0 30px 50%;
+                    transform: translateX(-50%);
+                    padding: 0;
+                    overflow: hidden;
                     border: 1px solid #e4e9e3;
                     border-radius: 24px;
                     background: #fff;
@@ -1533,205 +1855,35 @@ export default function Home() {
                     color: #20362a;
                 }
 
-                .abp-hero-copy {
+                @media (max-width: 1000px) {
+                    .abp-page .abp-welcome {
+                        width: calc(100vw - 32px);
+                    }
+                }
+
+                .abp-hero-banner {
+                    position: absolute;
+                    inset: 0;
                     display: flex;
-                    max-width: 570px;
-                    flex-direction: column;
-                    justify-content: center;
-                    padding: 30px 18px 30px 32px;
-                }
-
-                .abp-welcome h1 {
-                    margin-top: 15px;
-                    color: #183d26;
-                    font-size: clamp(38px, 4.2vw, 53px);
-                    font-weight: 720;
-                    letter-spacing: -1.8px;
-                    line-height: 1.08;
-                }
-
-                .abp-welcome p {
-                    max-width: 470px;
-                    margin-top: 15px;
-                    color: #6b796e;
-                    font-size: 15px;
-                    line-height: 1.7;
-                }
-
-                .abp-hero-greeting {
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 8px;
-                    color: #63836a;
-                    font-size: 10px;
-                    font-weight: 800;
-                    letter-spacing: 1.45px;
-                }
-
-                .abp-hero-greeting::before {
-                    width: 6px;
-                    height: 6px;
-                    border-radius: 50%;
-                    background: #71a078;
-                    content: "";
-                }
-
-                .abp-hero-actions {
-                    display: flex;
-                    flex-wrap: wrap;
-                    gap: 10px;
-                    margin-top: 23px;
-                }
-
-                .abp-hero-primary,
-                .abp-hero-secondary {
-                    display: inline-flex;
-                    min-height: 44px;
                     align-items: center;
                     justify-content: center;
-                    gap: 8px;
-                    padding: 0 16px;
-                    border-radius: 10px;
-                    font-size: 12px;
-                    font-weight: 700;
-                    transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+                    background: #f1f5f0;
                 }
 
-                .abp-hero-primary {
-                    background: #0c4220;
-                    box-shadow: 0 4px 10px rgba(12, 66, 32, .12);
-                    color: white;
-                }
-
-                .abp-hero-primary:hover {
-                    background: #1c5a32;
-                    box-shadow: 0 6px 14px rgba(12, 66, 32, .18);
-                }
-
-                .abp-hero-secondary {
-                    border: 1px solid #dce5dc;
-                    background: #fff;
-                    color: #244333;
-                }
-
-                .abp-hero-secondary:hover {
-                    border-color: #b6cdb9;
-                    background: #f6f9f5;
-                }
-
-                .abp-hero-panel {
-                    position: relative;
-                    isolation: isolate;
-                    overflow: hidden;
-                    display: flex;
-                    min-height: 286px;
-                    flex-direction: column;
-                    justify-content: center;
-                    padding: 30px;
-                    border: 1px solid #e3ebe1;
-                    border-radius: 18px;
-                    background: linear-gradient(135deg, #f8faf6, #edf3ec);
-                    color: #20362a;
-                }
-
-                .abp-ecosystem-scene {
-                    position: absolute;
-                    z-index: 0;
-                    inset: 0;
-                    overflow: hidden;
-                    pointer-events: none;
-                }
-
-                .abp-ecosystem-image {
-                    position: absolute;
-                    z-index: 0;
-                    inset: 0;
+                .abp-hero-banner-image {
+                    display: block;
                     width: 100%;
                     height: 100%;
-                    object-fit: cover;
-                    object-position: center;
+                    object-fit: contain;
+                    object-position: center center;
+                    opacity: 1;
                 }
 
-                .abp-hero-panel::before {
-                    position: absolute;
-                    z-index: 1;
-                    inset: 0;
-                    background:
-                        linear-gradient(90deg, rgba(248, 250, 246, .98), rgba(248, 250, 246, .92) 39%, rgba(248, 250, 246, .56) 62%, rgba(248, 250, 246, .08)),
-                        linear-gradient(0deg, rgba(248, 250, 246, .45), transparent 45%);
-                    content: "";
-                    pointer-events: none;
-                }
-
-                .abp-hero-panel > :not(.abp-ecosystem-scene) {
-                    position: relative;
-                    z-index: 2;
-                }
-
-                .abp-hero-panel-header {
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-                }
-
-                .abp-hero-panel-icon {
-                    display: grid;
-                    width: 42px;
-                    height: 42px;
-                    place-items: center;
-                    border: 1px solid #dce8da;
-                    border-radius: 12px;
-                    background: #fff;
-                    color: #1c5a32;
-                }
-
-                .abp-hero-panel-label {
-                    color: #63836a;
-                    font-size: 9px;
-                    font-weight: 800;
-                    letter-spacing: 1.5px;
-                }
-
-                .abp-hero-panel h2 {
-                    margin: 22px 0 0;
-                    color: #183d26;
-                    font-size: 24px;
-                    font-weight: 700;
-                    letter-spacing: -.5px;
-                }
-
-                .abp-hero-panel p {
-                    max-width: 330px;
-                    margin: 9px 0 0;
-                    color: #566a5d;
-                    font-size: 13px;
-                    line-height: 1.65;
-                }
-
-                .abp-hero-panel-footer {
-                    display: flex;
-                    align-items: center;
-                    justify-content: space-between;
-                    flex-wrap: wrap;
-                    gap: 12px;
-                    margin-top: auto;
-                    padding-top: 22px;
-                }
-
-                .abp-hero-panel-caption {
-                    display: flex;
-                    align-items: center;
-                    gap: 7px;
-                    color: #66776c;
-                    font-size: 10px;
-                    white-space: nowrap;
-                }
-
-                .abp-hero-panel-caption span {
-                    width: 3px;
-                    height: 3px;
-                    border-radius: 50%;
-                    background: #a9b5a9;
+                .abp-hero-banner-message {
+                    padding: 24px;
+                    color: #607066;
+                    font-size: 14px;
+                    text-align: center;
                 }
 
                 .abp-section {
@@ -2088,22 +2240,6 @@ export default function Home() {
                         padding: 28px 24px 58px;
                     }
 
-                    .abp-welcome {
-                        grid-template-columns: minmax(0, 1.05fr) minmax(280px, .95fr);
-                        min-height: 310px;
-                        gap: 18px;
-                        padding: 17px;
-                    }
-
-                    .abp-hero-copy {
-                        padding: 24px 12px 24px 21px;
-                    }
-
-                    .abp-hero-panel {
-                        min-height: 276px;
-                        padding: 24px;
-                    }
-
                     .abp-section {
                         margin-top: 34px;
                     }
@@ -2119,77 +2255,12 @@ export default function Home() {
                     }
 
                     .abp-page .abp-welcome {
-                        align-items: stretch;
-                        grid-template-columns: minmax(0, 1fr);
-                        gap: 14px;
+                        width: calc(100vw - 16px);
+                        height: auto;
+                        aspect-ratio: 1536 / 1024;
                         min-height: 0;
                         margin-bottom: 22px;
-                        padding: 14px;
                         border-radius: 20px;
-                    }
-
-                    .abp-hero-copy {
-                        padding: 18px 10px 20px;
-                    }
-
-                    .abp-welcome h1 {
-                        max-width: none;
-                        margin-top: 12px;
-                        font-size: clamp(34px, 9.5vw, 45px);
-                        letter-spacing: -1.2px;
-                    }
-
-                    .abp-welcome p {
-                        max-width: 420px;
-                        margin-top: 11px;
-                        font-size: 13px;
-                    }
-
-                    .abp-welcome .abp-hero-panel p {
-                        margin-top: 9px;
-                        font-size: 12px;
-                    }
-
-                    .abp-hero-greeting {
-                        font-size: 9px;
-                        letter-spacing: 1.1px;
-                    }
-
-                    .abp-hero-actions {
-                        gap: 9px;
-                        margin-top: 18px;
-                    }
-
-                    .abp-hero-primary,
-                    .abp-hero-secondary {
-                        min-height: 42px;
-                        padding: 0 13px;
-                        font-size: 11px;
-                    }
-
-                    .abp-hero-panel {
-                        min-height: 0;
-                        padding: 22px;
-                        border-radius: 14px;
-                    }
-
-                    .abp-hero-panel h2 {
-                        margin-top: 16px;
-                        font-size: 21px;
-                    }
-
-                    .abp-hero-panel p {
-                        font-size: 12px;
-                    }
-
-                    .abp-hero-panel-footer {
-                        margin-top: 19px;
-                        padding-top: 15px;
-                        gap: 9px;
-                    }
-
-                    .abp-hero-panel-caption {
-                        font-size: 9px;
                     }
 
                     .abp-section {
@@ -2330,6 +2401,307 @@ export default function Home() {
 
                 .abp-page .dashboard-services {
                     padding: clamp(16px, 2.2vw, 24px);
+                }
+
+                .dashboard-health-hub {
+                    margin: 30px 0 0;
+                    padding: clamp(16px, 2.2vw, 24px);
+                    border: 1px solid #e1ece3;
+                    border-radius: 24px;
+                    background:
+                        radial-gradient(ellipse at 100% 0%, rgba(218, 239, 222, .58), transparent 40%),
+                        linear-gradient(145deg, #f1f8f3, #f9fbf9 68%);
+                    box-shadow: 0 8px 24px rgba(34, 78, 47, .045);
+                }
+
+                .dashboard-health-hub-heading {
+                    margin-bottom: 17px;
+                }
+
+                .dashboard-health-hub-heading h2 {
+                    margin: 0;
+                    color: #183d26;
+                    font-size: clamp(22px, 2.4vw, 28px);
+                    font-weight: 750;
+                    letter-spacing: -.6px;
+                }
+
+                .dashboard-health-hub-heading p {
+                    margin: 6px 0 0;
+                    color: #68786d;
+                    font-size: 13px;
+                    line-height: 1.55;
+                }
+
+                .dashboard-health-hub-grid {
+                    display: grid;
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                    gap: 14px;
+                }
+
+                .dashboard-health-hub-card {
+                    --hub-accent: #24784b;
+                    --hub-tint: #e4f1e6;
+                    --hub-border: #d5e8d8;
+                    display: flex;
+                    min-width: 0;
+                    flex-direction: column;
+                    overflow: hidden;
+                    padding: 15px;
+                    border: 1px solid var(--hub-border);
+                    border-radius: 18px;
+                    background: linear-gradient(145deg, #eff7f0, #fff 76%);
+                    box-shadow: 0 5px 18px rgba(29, 52, 35, .045);
+                }
+
+                .dashboard-health-hub-card-event {
+                    --hub-accent: #3974a4;
+                    --hub-tint: #e2edf6;
+                    --hub-border: #d4e3ef;
+                    background: linear-gradient(145deg, #eff6fb, #fff 76%);
+                }
+
+                .dashboard-health-hub-card-update {
+                    --hub-accent: #7259a4;
+                    --hub-tint: #eee8f6;
+                    --hub-border: #e5dcf0;
+                    background: linear-gradient(145deg, #f6f2fa, #fff 76%);
+                }
+
+                .dashboard-health-hub-card-header {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 10px;
+                }
+
+                .dashboard-health-hub-card-heading {
+                    display: flex;
+                    min-width: 0;
+                    align-items: center;
+                    gap: 10px;
+                }
+
+                .dashboard-health-hub-icon {
+                    display: grid;
+                    width: 38px;
+                    height: 38px;
+                    flex: 0 0 38px;
+                    place-items: center;
+                    border-radius: 12px;
+                    background: var(--hub-tint);
+                    color: var(--hub-accent);
+                }
+
+                .dashboard-health-hub-card-heading-copy {
+                    min-width: 0;
+                }
+
+                .dashboard-health-hub-card h3 {
+                    margin: 0;
+                    color: #21422f;
+                    font-size: 15px;
+                    font-weight: 750;
+                }
+
+                .dashboard-health-hub-card-heading-copy p {
+                    margin: 3px 0 0;
+                    color: #65756a;
+                    font-size: 10px;
+                    line-height: 1.4;
+                }
+
+                .dashboard-health-hub-items {
+                    display: flex;
+                    flex: 1 1 auto;
+                    flex-direction: column;
+                    max-height: 450px;
+                    gap: 12px;
+                    margin-top: 13px;
+                    overflow-y: auto;
+                    overscroll-behavior: contain;
+                    padding-right: 2px;
+                }
+
+                .dashboard-health-hub-link {
+                    display: flex;
+                    flex: 1 0 auto;
+                    min-width: 0;
+                    flex-direction: column;
+                    color: inherit;
+                    text-decoration: none;
+                }
+
+                .dashboard-health-hub-item {
+                    display: flex;
+                    flex: 1 0 auto;
+                    min-width: 0;
+                    flex-direction: column;
+                }
+
+                .dashboard-health-hub-item-image {
+                    display: grid;
+                    width: 100%;
+                    aspect-ratio: 2.4 / 1;
+                    place-items: center;
+                    overflow: hidden;
+                    border-radius: 12px;
+                    background: linear-gradient(145deg, #e2f1e5, #f3f8f3);
+                    color: #36784b;
+                }
+
+                .dashboard-health-hub-card-event .dashboard-health-hub-item-image {
+                    background: linear-gradient(145deg, #e2edf6, #f3f7fb);
+                    color: #3974a4;
+                }
+
+                .dashboard-health-hub-card-update .dashboard-health-hub-item-image {
+                    background: linear-gradient(145deg, #eee8f6, #f7f4fb);
+                    color: #7259a4;
+                }
+
+                .dashboard-health-hub-item-image img {
+                    display: block;
+                    width: 100%;
+                    height: 100%;
+                    object-fit: cover;
+                    object-position: center;
+                }
+
+                .dashboard-health-hub-item-body {
+                    display: flex;
+                    flex: 1 0 auto;
+                    min-width: 0;
+                    flex-direction: column;
+                    align-items: flex-start;
+                    padding: 10px 1px 1px;
+                }
+
+                .dashboard-health-hub-item-body h4 {
+                    display: -webkit-box;
+                    overflow: hidden;
+                    margin: 0;
+                    color: #21422f;
+                    font-size: 14px;
+                    font-weight: 750;
+                    line-height: 1.4;
+                    overflow-wrap: anywhere;
+                    -webkit-box-orient: vertical;
+                    -webkit-line-clamp: 2;
+                }
+
+                .dashboard-health-hub-item-body p {
+                    display: -webkit-box;
+                    overflow: hidden;
+                    margin: 5px 0 0;
+                    color: #65756a;
+                    font-size: 11px;
+                    line-height: 1.5;
+                    overflow-wrap: anywhere;
+                    -webkit-box-orient: vertical;
+                    -webkit-line-clamp: 3;
+                }
+
+                .dashboard-health-hub-item-meta {
+                    display: flex;
+                    width: 100%;
+                    align-items: center;
+                    gap: 12px;
+                    margin-top: 9px;
+                    overflow-x: auto;
+                    overscroll-behavior-x: contain;
+                    padding-bottom: 2px;
+                    scrollbar-width: thin;
+                }
+
+                .dashboard-health-hub-item-meta span {
+                    display: flex;
+                    flex: 0 0 auto;
+                    align-items: center;
+                    gap: 5px;
+                    color: #617367;
+                    font-size: 10px;
+                    line-height: 1.4;
+                    white-space: nowrap;
+                }
+
+                .dashboard-health-hub-item-meta svg {
+                    flex: 0 0 auto;
+                    color: var(--hub-accent);
+                }
+
+                .dashboard-health-hub-item-action {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 6px;
+                    margin-top: auto;
+                    padding: 7px 12px;
+                    border: 1px solid var(--hub-accent);
+                    border-radius: 999px;
+                    color: var(--hub-accent);
+                    font-size: 11px;
+                    font-weight: 750;
+                    transition: background-color .16s ease, color .16s ease;
+                }
+
+                .dashboard-health-hub-item-body > p + .dashboard-health-hub-item-meta,
+                .dashboard-health-hub-item-body > h4 + .dashboard-health-hub-item-meta {
+                    margin-top: 10px;
+                }
+
+                .dashboard-health-hub-item-update .dashboard-health-hub-item-action {
+                    border-color: #7259a4;
+                    color: #7259a4;
+                }
+
+                .dashboard-health-hub-link[href]:hover .dashboard-health-hub-item-action,
+                .dashboard-health-hub-link[href]:focus-visible .dashboard-health-hub-item-action {
+                    background: var(--hub-accent);
+                    color: #fff;
+                }
+
+                .dashboard-health-hub-link[href]:focus-visible {
+                    border-radius: 13px;
+                    outline: 2px solid var(--hub-accent);
+                    outline-offset: 3px;
+                }
+
+                .dashboard-health-hub-card-update .dashboard-health-hub-link[href]:hover .dashboard-health-hub-item-action,
+                .dashboard-health-hub-card-update .dashboard-health-hub-link[href]:focus-visible .dashboard-health-hub-item-action {
+                    background: #7259a4;
+                    color: #fff;
+                }
+
+                .dashboard-health-hub-state {
+                    margin: 14px 0 0;
+                    color: #65756a;
+                    font-size: 12px;
+                    line-height: 1.5;
+                }
+
+                .dashboard-health-hub-state.is-error {
+                    color: #9c3d36;
+                }
+
+                @media (max-width: 650px) {
+                    .dashboard-health-hub {
+                        padding: 15px;
+                        border-radius: 19px;
+                    }
+
+                    .dashboard-health-hub-grid {
+                        grid-template-columns: minmax(0, 1fr);
+                        gap: 12px;
+                    }
+
+                    .dashboard-health-hub-card {
+                        min-height: 120px;
+                        padding: 14px;
+                    }
+
+                    .dashboard-health-hub-items {
+                        max-height: 360px;
+                    }
                 }
 
                 .abp-page .dashboard-record-category,
@@ -2494,73 +2866,34 @@ export default function Home() {
 
             <main className="abp-main">
                 <section className="abp-welcome abp-hero">
-                    <div className="abp-hero-copy">
-                        <span className="abp-hero-greeting">
-                            WELCOME BACK, {profile?.full_name || "TO ALAKART"}
-                        </span>
-                        <h1>
-                            Your health,
-                            <br />
-                            all in one place.
-                        </h1>
-                        <p>
-                            Access trusted care, everyday wellness services and
-                            your personal health tools from one place.
-                        </p>
-                        <div className="abp-hero-actions">
-                            <button
-                                type="button"
-                                className="abp-hero-primary"
-                                onClick={() => document.querySelector(".dashboard-services")?.scrollIntoView({ behavior: "smooth" })}
-                            >
-                                Explore services <ArrowRight size={17} aria-hidden="true" />
-                            </button>
-                            <button
-                                type="button"
-                                className="abp-hero-secondary"
-                                onClick={() => navigate("/clinics")}
-                            >
-                                Find a clinic
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="abp-hero-panel">
-                        <div className="abp-ecosystem-scene" aria-hidden="true">
-                            <motion.img
-                                className="abp-ecosystem-image"
-                                src={dashboardHeroImage}
-                                alt=""
-                                initial={false}
-                                animate={
-                                    prefersReducedMotion
-                                        ? { scale: 1 }
-                                        : { scale: [1.01, 1.055] }
-                                }
-                                transition={{
-                                    duration: 26,
-                                    ease: "easeInOut",
-                                    repeat: Infinity,
-                                    repeatType: "reverse",
+                    <div
+                        className="abp-hero-banner"
+                        aria-busy={heroBannerStatus === "loading"}
+                    >
+                        {heroBannerUrl && heroBannerStatus !== "failed" && (
+                            <img
+                                className="abp-hero-banner-image"
+                                src={heroBannerUrl}
+                                alt="ABP Diabcare Ayurvedic Wellness poster"
+                                width={1536}
+                                height={1024}
+                                loading="eager"
+                                fetchPriority="high"
+                                decoding="async"
+                                onLoad={() => setHeroBannerStatus("ready")}
+                                onError={() => {
+                                    console.error(
+                                        `Failed to load the Home hero banner from Supabase Storage: ${HOME_HERO_BANNER_OBJECT}`,
+                                    );
+                                    setHeroBannerStatus("failed");
                                 }}
                             />
-                        </div>
-                        <div className="abp-hero-panel-header">
-                            <span className="abp-hero-panel-icon">
-                                <HeartPulse size={22} aria-hidden="true" />
-                            </span>
-                            <span className="abp-hero-panel-label">ALAKART WELLNESS</span>
-                        </div>
-                        <h2>Support for every step.</h2>
-                        <p>
-                            Find care, build healthy routines and keep your
-                            health details close.
-                        </p>
-                        <div className="abp-hero-panel-footer">
-                            <span className="abp-hero-panel-caption">
-                                Care <span /> Wellness <span /> Health records
-                            </span>
-                        </div>
+                        )}
+                        {heroBannerStatus === "failed" && (
+                            <div className="abp-hero-banner-message" role="status">
+                                Promotional banner is temporarily unavailable.
+                            </div>
+                        )}
                     </div>
                 </section>
 
@@ -2621,6 +2954,27 @@ export default function Home() {
                         </div>
                     </section>
                 )}
+
+                <section className="dashboard-health-hub" aria-labelledby="dashboard-health-hub-title">
+                    <header className="dashboard-health-hub-heading">
+                        <h2 id="dashboard-health-hub-title">Health Articles &amp; Events</h2>
+                        <p>Explore health information, events, and the latest updates.</p>
+                    </header>
+                    <div className="dashboard-health-hub-grid">
+                        {HEALTH_HUB_CATEGORIES.map(
+                            ({ contentType, title, subtitle, Icon }) => (
+                                <HealthHubCategoryCard
+                                    key={contentType}
+                                    contentType={contentType}
+                                    title={title}
+                                    subtitle={subtitle}
+                                    Icon={Icon}
+                                    category={healthHubData[contentType]}
+                                />
+                            ),
+                        )}
+                    </div>
+                </section>
 
                 <NeedHelp />
             </main>

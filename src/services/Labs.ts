@@ -162,8 +162,74 @@ export async function isLabSlotAvailable(
   bookingDate: string,
   slotStart: string,
   collectionMethod: string,
-  capacity: number
+  capacity: number,
+  testCapacities?: Record<string, number>,
+  slotEnd?: string,
+  patientId?: string
 ): Promise<boolean> {
+  if (testCapacities) {
+    const testIds = Object.keys(testCapacities);
+    if (
+      !testIds.length ||
+      !slotEnd ||
+      !patientId ||
+      Object.values(testCapacities).some(
+        (testCapacity) => !Number.isFinite(testCapacity) || testCapacity <= 0
+      )
+    ) {
+      return false;
+    }
+
+    const { data: bookings, error: bookingsError } = await supabase
+      .from('lab_bookings')
+      .select('id, patient_id')
+      .eq('lab_id', labId)
+      .eq('booking_date', bookingDate)
+      .eq('slot_start_time', slotStart)
+      .eq('slot_end_time', slotEnd)
+      .eq('collection_method', collectionMethod)
+      .eq('booking_status', 'confirmed');
+
+    if (bookingsError) throw bookingsError;
+    if (!bookings?.length) return true;
+
+    const bookingTests = await getBookingTests(
+      bookings.map((booking) => booking.id)
+    );
+    const bookingsWithTests = new Set(
+      bookingTests.map((bookingTest) => bookingTest.booking_id)
+    );
+    if (bookings.some((booking) => !bookingsWithTests.has(booking.id))) {
+      throw new Error('Unable to verify test-specific slot capacity.');
+    }
+
+    const bookingIdsByTest = new Map<string, Set<string>>();
+    let hasUserDuplicate = false;
+    const patientByBookingId = new Map(
+      bookings.map((booking) => [booking.id, booking.patient_id])
+    );
+
+    bookingTests.forEach((bookingTest) => {
+      if (!(bookingTest.test_id in testCapacities)) return;
+
+      if (patientByBookingId.get(bookingTest.booking_id) === patientId) {
+        hasUserDuplicate = true;
+      }
+
+      const bookingIds =
+        bookingIdsByTest.get(bookingTest.test_id) || new Set<string>();
+      bookingIds.add(bookingTest.booking_id);
+      bookingIdsByTest.set(bookingTest.test_id, bookingIds);
+    });
+
+    if (hasUserDuplicate) return false;
+
+    return testIds.every(
+      (testId) =>
+        (bookingIdsByTest.get(testId)?.size || 0) < testCapacities[testId]
+    );
+  }
+
   const { count, error } = await supabase
     .from('lab_bookings')
     .select('id', { count: 'exact', head: true })
@@ -191,13 +257,17 @@ export async function createLabBooking(params: {
   patientPhone: string;
   selectedTests: LabTest[];
   capacity: number;
+  testCapacities?: Record<string, number>;
 }) {
   const available = await isLabSlotAvailable(
     params.lab.id,
     params.bookingDate,
     params.slotStart,
     params.collectionMethod,
-    params.capacity
+    params.capacity,
+    params.testCapacities,
+    params.slotEnd,
+    params.patientId
   );
 
   if (!available) {

@@ -9,7 +9,6 @@ import {
     Play,
     Plus,
     Search,
-    Wind,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import Navbar from "../components/Navbar";
@@ -17,7 +16,6 @@ import BreatheHero from "../components/BreatheHero";
 
 import {
     getBreathingExercises,
-    getExerciseCompletionDates,
     markExerciseCompleted,
     type BreathingExercise,
     type PracticeCategory,
@@ -32,66 +30,6 @@ function formatTime(seconds: number) {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins}:${String(secs).padStart(2, "0")}`;
-}
-
-function getLocalDateKey(date: Date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-}
-
-function offsetDateKey(dateKey: string, offset: number) {
-    const [year, month, day] = dateKey.split("-").map(Number);
-    const date = new Date(year, month - 1, day, 12);
-    date.setDate(date.getDate() + offset);
-    return getLocalDateKey(date);
-}
-
-function calculateStreaks(completionDates: string[], today: Date) {
-    const completedDayKeys = new Set(
-        completionDates.map((completionDate) =>
-            getLocalDateKey(new Date(completionDate))
-        )
-    );
-    const orderedDays = [...completedDayKeys].sort();
-    let bestStreak = 0;
-    let runningStreak = 0;
-    let previousDay: string | null = null;
-
-    for (const day of orderedDays) {
-        runningStreak =
-            previousDay && offsetDateKey(previousDay, 1) === day
-                ? runningStreak + 1
-                : 1;
-        bestStreak = Math.max(bestStreak, runningStreak);
-        previousDay = day;
-    }
-
-    const todayKey = getLocalDateKey(today);
-    let currentDay = completedDayKeys.has(todayKey)
-        ? todayKey
-        : offsetDateKey(todayKey, -1);
-    let currentStreak = 0;
-
-    while (completedDayKeys.has(currentDay)) {
-        currentStreak += 1;
-        currentDay = offsetDateKey(currentDay, -1);
-    }
-
-    return { bestStreak, completedDayKeys, currentStreak };
-}
-
-function getCurrentWeekDates(today: Date) {
-    const weekStart = new Date(today);
-    weekStart.setHours(12, 0, 0, 0);
-    weekStart.setDate(weekStart.getDate() - weekStart.getDay());
-
-    return Array.from({ length: 7 }, (_, index) => {
-        const date = new Date(weekStart);
-        date.setDate(weekStart.getDate() + index);
-        return date;
-    });
 }
 
 function getYouTubeVideoId(url: string | null) {
@@ -212,6 +150,8 @@ function ExerciseThumbnail({
                 <img
                     src={previewImageUrl}
                     alt={title}
+                    loading="lazy"
+                    decoding="async"
                     onLoad={() => setPreviewStatus("ready")}
                     onError={() => setPreviewStatus("error")}
                 />
@@ -251,7 +191,6 @@ function ExerciseThumbnail({
 
 export default function BreatheBetter() {
     const [exercises, setExercises] = useState<BreathingExercise[]>([]);
-    const [completionDates, setCompletionDates] = useState<string[]>([]);
     const [category, setCategory] = useState<PracticeCategory>("yoga");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -278,12 +217,8 @@ export default function BreatheBetter() {
             setLoading(true);
             setError("");
 
-            const [data, dates] = await Promise.all([
-                getBreathingExercises(),
-                getExerciseCompletionDates(),
-            ]);
+            const data = await getBreathingExercises();
             setExercises(data ?? []);
-            setCompletionDates(dates);
         } catch (err) {
             console.error("Unable to load breathing exercises:", err);
             setError(
@@ -419,29 +354,6 @@ export default function BreatheBetter() {
         return matchesCategory && matchesSearch;
     });
 
-    const completedCount = exercises.filter(
-        (exercise) => exercise.is_completed
-    ).length;
-    const today = new Date();
-    const todayKey = getLocalDateKey(today);
-    const { bestStreak, completedDayKeys, currentStreak } = calculateStreaks(
-        completionDates,
-        today
-    );
-    const weekActivity = getCurrentWeekDates(today).map((date) => {
-        const dateKey = getLocalDateKey(date);
-        return {
-            date,
-            dateKey,
-            isCompleted: completedDayKeys.has(dateKey),
-            isToday: dateKey === todayKey,
-            label: new Intl.DateTimeFormat("en-US", {
-                weekday: "short",
-            }).format(date),
-        };
-    });
-    const weekPracticeDays = weekActivity.filter((day) => day.isCompleted).length;
-
     function startExercise(exercise: BreathingExercise) {
         if (exercise.is_completed) return;
 
@@ -458,25 +370,6 @@ export default function BreatheBetter() {
         setSessionMediaLoading(hasVideo);
         setSessionMediaError("");
         setShowInstructions(false);
-    }
-
-    function exploreTechniques() {
-        document.getElementById("bb-library")?.scrollIntoView({
-            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-                ? "auto"
-                : "smooth",
-            block: "start",
-        });
-    }
-
-    function startHeroPractice() {
-        const nextExercise = exercises.find((exercise) => !exercise.is_completed);
-        if (nextExercise) {
-            startExercise(nextExercise);
-            return;
-        }
-
-        exploreTechniques();
     }
 
     function closeSession() {
@@ -502,7 +395,7 @@ export default function BreatheBetter() {
                 selectedExercise.default_duration_seconds || 120
             );
 
-            const completedAt = await markExerciseCompleted({
+            await markExerciseCompleted({
                 exerciseId: selectedExercise.id,
                 startedAt: new Date(
                     Date.now() - duration * 1000
@@ -510,7 +403,6 @@ export default function BreatheBetter() {
                 durationSeconds: duration,
             });
 
-            setCompletionDates((current) => [...current, completedAt]);
             setExercises((current) =>
                 current.map((exercise) =>
                     exercise.id === selectedExercise.id
@@ -688,6 +580,8 @@ export default function BreatheBetter() {
                                 ""
                             }
                             alt={selectedExercise.title}
+                            loading="lazy"
+                            decoding="async"
                         />
                         <div className="bb-session-media-notice" role="status">
                             Video unavailable for this exercise. You can still
@@ -828,82 +722,7 @@ export default function BreatheBetter() {
             />
 
             <main className="bb-main">
-                <BreatheHero
-                    onStart={startHeroPractice}
-                    onExplore={exploreTechniques}
-                />
-
-                {/* Streak card */}
-                <section className="bb-streak-card" aria-labelledby="bb-streak-title">
-                    <div className="bb-streak-top">
-                        <div className="bb-streak-heading">
-                            <div className="bb-breath-icon" aria-hidden="true">
-                                <Wind size={27} strokeWidth={2.2} />
-                            </div>
-                            <div className="bb-streak-copy">
-                                <span className="bb-streak-eyebrow">YOUR WELLNESS JOURNEY</span>
-                                <h2 id="bb-streak-title">
-                                    {completedCount > 0
-                                        ? `${completedCount} Practice${completedCount === 1 ? "" : "s"} Completed`
-                                        : "Start your streak today"}
-                                </h2>
-                                <p>
-                                    {currentStreak > 0
-                                        ? "Great consistency. Keep your mindful breathing routine going."
-                                        : "Complete a mindful practice today to begin your streak."}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="bb-streak-metrics">
-                            <div className="bb-best">
-                                <span>Current streak</span>
-                                <strong>
-                                    {currentStreak}
-                                    <small>{currentStreak === 1 ? "day" : "days"}</small>
-                                </strong>
-                            </div>
-                            <div className="bb-best">
-                                <span>Best streak</span>
-                                <strong>
-                                    {bestStreak}
-                                    <small>{bestStreak === 1 ? "day" : "days"}</small>
-                                </strong>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="bb-week-section">
-                        <div className="bb-week-heading">
-                            <h3>Weekly activity</h3>
-                            <span>{weekPracticeDays} of 7 days</span>
-                        </div>
-                        <div className="bb-week" role="list" aria-label="Practice activity this week">
-                            {weekActivity.map((day) => (
-                                <div
-                                    key={day.dateKey}
-                                    className={`bb-week-day${day.isCompleted ? " completed" : ""}${day.isToday ? " today" : ""}`}
-                                    role="listitem"
-                                    aria-label={`${day.date.toLocaleDateString("en-US", {
-                                        weekday: "long",
-                                        month: "long",
-                                        day: "numeric",
-                                    })}: ${day.isCompleted ? "practice completed" : "no practice recorded"}`}
-                                    aria-current={day.isToday ? "date" : undefined}
-                                >
-                                    <span className="bb-week-label" aria-hidden="true">
-                                        {day.label}
-                                    </span>
-                                    <span className="bb-week-marker" aria-hidden="true">
-                                        {day.isCompleted
-                                            ? <Check size={17} strokeWidth={3} />
-                                            : day.date.getDate()}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </section>
+                <BreatheHero />
 
                 {/* Practice library */}
                 <section className="bb-library" id="bb-library">
@@ -1083,194 +902,6 @@ const styles = `
     max-width: 1050px;
     margin: 0 auto;
     padding: 28px 24px 48px;
-}
-
-.bb-streak-card {
-    width: min(1256px, calc(100vw - 64px));
-    padding: 24px 30px 22px;
-    border-radius: 24px;
-    background: linear-gradient(135deg, #ffffff, #f3f8f2);
-    border: 1px solid #e1eadb;
-    box-shadow: 0 10px 28px rgba(29, 52, 35, .055);
-    margin: 0 0 32px 50%;
-    transform: translateX(-50%);
-}
-
-.bb-streak-top {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 24px;
-}
-
-.bb-streak-heading {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 16px;
-}
-
-.bb-breath-icon {
-    display: grid;
-    place-items: center;
-    width: 64px;
-    height: 64px;
-    flex: 0 0 auto;
-    border-radius: 50%;
-    background: #e8f4e6;
-    color: #1d6840;
-}
-
-.bb-streak-copy {
-    min-width: 0;
-}
-
-.bb-streak-eyebrow {
-    color: #63836a;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 1.4px;
-}
-
-.bb-streak-copy h2 {
-    margin: 5px 0 7px;
-    color: #183d26;
-    font-size: clamp(22px, 2.5vw, 28px);
-}
-
-.bb-streak-copy p {
-    max-width: 540px;
-    margin: 0;
-    color: #5e7264;
-    font-size: clamp(14px, 1.6vw, 16px);
-    line-height: 1.5;
-}
-
-.bb-streak-metrics {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.bb-best {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    min-width: 126px;
-    gap: 6px;
-    padding: 12px 15px;
-    border: 1px solid #e4ece2;
-    border-radius: 16px;
-    background: #f7faf6;
-    color: #617267;
-    font-size: 13px;
-}
-
-.bb-best:first-child {
-    border-color: #dceadd;
-    background: #eef6ee;
-}
-
-.bb-best:last-child {
-    background: #fff;
-}
-
-.bb-best strong {
-    display: flex;
-    align-items: baseline;
-    gap: 5px;
-    font-size: 23px;
-    color: var(--alakart-primary-green);
-}
-
-.bb-best small {
-    color: #617267;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.bb-week-section {
-    margin-top: 20px;
-    padding: 16px 18px 14px;
-    border: 1px solid #e7eee6;
-    border-radius: 18px;
-    background: #f8faf7;
-}
-
-.bb-week-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
-}
-
-.bb-week-heading h3 {
-    margin: 0;
-    color: #294b35;
-    font-size: 14px;
-    font-weight: 750;
-}
-
-.bb-week-heading > span {
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: #edf4eb;
-    color: #42634a;
-    font-size: 12px;
-    font-weight: 650;
-}
-
-.bb-week {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 10px;
-}
-
-.bb-week-day {
-    display: grid;
-    justify-items: center;
-    gap: 6px;
-    min-width: 0;
-    color: #526457;
-    justify-self: center;
-}
-
-.bb-week-label {
-    color: #708174;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: .2px;
-}
-
-.bb-week-marker {
-    display: grid;
-    width: 44px;
-    height: 44px;
-    max-width: 100%;
-    place-items: center;
-    border: 1px solid #e3ebe2;
-    border-radius: 50%;
-    background: #f4f8ef;
-    color: #526457;
-    font-size: 13px;
-    font-weight: 750;
-}
-
-.bb-week-day.completed .bb-week-marker {
-    border-color: #1d6840;
-    background: #1d6840;
-    color: white;
-}
-
-.bb-week-day.today .bb-week-label {
-    color: #155632;
-}
-
-.bb-week-day.today:not(.completed) .bb-week-marker {
-    border: 2px solid #1d6840;
-    background: #fff;
-    color: #155632;
 }
 
 .bb-library {
@@ -1939,28 +1570,8 @@ const styles = `
         padding: 26px 22px 44px;
     }
 
-    .bb-streak-card {
-        width: calc(100vw - 48px);
-        padding: 22px 24px 20px;
-        margin-bottom: 28px;
-    }
-
     .bb-library {
         width: calc(100vw - 48px);
-    }
-
-    .bb-streak-top {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 18px;
-    }
-
-    .bb-streak-metrics {
-        margin-left: 80px;
-    }
-
-    .bb-week-marker {
-        width: 42px;
-        height: 42px;
     }
 
     .bb-exercise-card {
@@ -1975,10 +1586,6 @@ const styles = `
     .bb-completion-icon {
         width: 44px;
         height: 44px;
-    }
-
-    .bb-week {
-        gap: 8px;
     }
 
     .bb-session-page {
@@ -1996,84 +1603,8 @@ const styles = `
         padding: 20px 14px 34px;
     }
 
-    .bb-streak-card {
-        width: calc(100vw - 32px);
-        padding: 19px 17px;
-        border-radius: 24px;
-        margin-bottom: 24px;
-    }
-
     .bb-library {
         width: calc(100vw - 32px);
-    }
-
-    .bb-streak-top {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 16px;
-    }
-
-    .bb-streak-heading {
-        gap: 12px;
-    }
-
-    .bb-breath-icon {
-        width: 58px;
-        height: 58px;
-    }
-
-    .bb-streak-metrics {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        margin-left: 0;
-    }
-
-    .bb-best {
-        min-width: 0;
-        font-size: 11px;
-        padding: 10px 12px;
-    }
-
-    .bb-best strong {
-        gap: 3px;
-        font-size: 19px;
-    }
-
-    .bb-best small {
-        font-size: 10px;
-    }
-
-    .bb-streak-copy h2 {
-        margin-top: 5px;
-        font-size: 22px;
-    }
-
-    .bb-streak-copy p {
-        font-size: 14px;
-    }
-
-    .bb-week-section {
-        margin-top: 16px;
-        padding: 14px 7px 12px;
-    }
-
-    .bb-week {
-        gap: 4px;
-    }
-
-    .bb-week-day {
-        gap: 6px;
-    }
-
-    .bb-week-label {
-        font-size: 10px;
-    }
-
-    .bb-week-marker {
-        width: 36px;
-        height: 36px;
-        border-radius: 50%;
-        font-size: 11px;
     }
 
     .bb-library-heading {

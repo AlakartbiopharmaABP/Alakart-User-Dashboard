@@ -22,9 +22,13 @@ import ManageReminders from "./pages/ManageReminders";
 import SitaChat from "./pages/SitaChat";
 import Labs from "./pages/Labs";
 import VerifyEmail from "./pages/VerifyEmail";
+import ForgotPasswordScreen from "./pages/ForgotPasswordScreen";
+import OTPVerifyScreen from "./pages/OTPVerifyScreen";
+import ResetPasswordScreen from "./pages/ResetPasswordScreen";
 import HospitalUser from "./pages/HospitalUser";
 import Profile from "./pages/Profile";
 import DoshaAssessment from "./pages/DoshaAssessment";
+import OnboardingScreen from "./pages/OnboardingScreen";
 import PrivacyData from "./pages/PrivacyData";
 import HelpFAQ from "./pages/HelpFAQ";
 import ContactUs from "./pages/ContactUs";
@@ -69,9 +73,8 @@ function RootRoute() {
     <Home />
   ) : (
     <Navigate
-      to="/dosha-assessment"
+      to="/onboarding"
       replace
-      state={{ from: "/profile" }}
     />
   );
 }
@@ -190,6 +193,18 @@ function App() {
             }
           />
           <Route
+            path="/forgot-password"
+            element={<ForgotPasswordScreen />}
+          />
+          <Route
+            path="/verify-reset-otp"
+            element={<OTPVerifyScreen />}
+          />
+          <Route
+            path="/reset-password"
+            element={<ResetPasswordScreen />}
+          />
+          <Route
             path="/"
             element={<RootRoute />}
           />
@@ -206,6 +221,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <DoshaAssessmentRoute />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/onboarding"
+            element={
+              <ProtectedRoute>
+                <OnboardingScreen />
               </ProtectedRoute>
             }
           />

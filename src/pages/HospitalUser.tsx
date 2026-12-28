@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import hospitalsHeroImage from "../assets/landing-service-hospitals.webp";
+import { preloadHeroImage } from "../lib/preloadHeroImage";
 import {
   Activity,
   ArrowLeft,
@@ -9,7 +10,6 @@ import {
   Building2,
   CalendarCheck,
   CalendarDays,
-  ChevronLeft,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -31,6 +31,7 @@ import {
 import {
   getApprovedHospitals,
   getHospitalDepartments,
+  getHospitalDepartmentsForHospitals,
   getHospitalDoctors,
   getHospitalSchedules,
   type Hospital,
@@ -46,11 +47,27 @@ import {
   getCurrentUser,
   getUserProfile,
 } from "../services/homeService";
+import type { UserProfile } from "../types/home";
 
 type WorkingHour = {
   day: string;
   opening: string;
   closing: string;
+};
+
+type PatientDetails = {
+  name: string;
+  age: string;
+  dateOfBirth: string;
+  gender: string;
+  mobile: string;
+  email: string;
+  reason: string;
+};
+
+type HospitalDepartmentListing = {
+  department: HospitalDepartment;
+  hospitalName: string;
 };
 
 function parseStoredValue(value: unknown): unknown {
@@ -232,13 +249,95 @@ const DAYS = [
   "Saturday",
 ];
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+function istDateKey(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
 
-function localDateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function addDaysToDateKey(dateKey: string, days: number) {
+  const date = new Date(`${dateKey}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
+function dateFromISTKey(dateKey: string) {
+  return new Date(`${dateKey}T12:00:00Z`);
+}
+
+function ageFromDateOfBirth(dateOfBirth: string) {
+  const match = dateOfBirth.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return "";
+  const birthYear = Number(match[1]);
+  const birthMonth = Number(match[2]);
+  const birthDay = Number(match[3]);
+  const todayKey = istDateKey();
+  const [currentYear, currentMonth, currentDay] = todayKey.split("-").map(Number);
+  const age =
+    currentYear -
+    birthYear -
+    (currentMonth < birthMonth ||
+    (currentMonth === birthMonth && currentDay < birthDay)
+      ? 1
+      : 0);
+
+  return Number.isInteger(age) && age >= 1 && age <= 125 ? String(age) : "";
+}
+
+function appointmentDateTimeIST(appointment: PatientAppointment) {
+  const time = appointment.startTime.length === 5
+    ? `${appointment.startTime}:00`
+    : appointment.startTime;
+  return new Date(`${appointment.appointmentDate}T${time}+05:30`);
+}
+
+function normalizedAppointmentStatus(status: string) {
+  return status.trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+function getAppointmentStatusGroup(appointment: PatientAppointment): "upcoming" | "completed" | "cancelled" | "other" {
+  const status = normalizedAppointmentStatus(appointment.status);
+  if (status === "cancelled" || status === "canceled") return "cancelled";
+  if (status === "completed") return "completed";
+
+  const start = appointmentDateTimeIST(appointment).getTime();
+  if (
+    Number.isFinite(start) &&
+    start >= Date.now() &&
+    ["approved", "booked", "confirmed", "pending", "scheduled", "upcoming", "in_progress"].includes(status)
+  ) {
+    return "upcoming";
+  }
+
+  return "other";
+}
+
+function getProfileLocation(profile: UserProfile | null) {
+  return profile?.city?.trim() || profile?.district?.trim() || "";
+}
+
+function matchesProfileLocality(hospital: Hospital, locality: string) {
+  const normalizedLocality = locality.trim().toLocaleLowerCase();
+  if (!normalizedLocality) return false;
+
+  return [hospital.city, hospital.district]
+    .some((value) => value?.trim().toLocaleLowerCase() === normalizedLocality);
+}
+
+function isSafeWebUrl(value: string) {
+  try {
+    const url = new URL(value.startsWith("http") ? value : `https://${value}`);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 function scheduleTimeInMinutes(value: string): number | null {
@@ -695,6 +794,7 @@ export default function HospitalUser() {
           ? "doctors"
           : "profile";
   const routeDepartmentId = new URLSearchParams(location.search).get("departmentId") || "";
+  if (routePage === "directory") preloadHeroImage(hospitalsHeroImage);
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -711,8 +811,15 @@ export default function HospitalUser() {
   const [departments, setDepartments] = useState<HospitalDepartment[]>([]);
   const [doctors, setDoctors] = useState<HospitalDoctor[]>([]);
   const [schedules, setSchedules] = useState<HospitalSchedule[]>([]);
+  const [expandedDepartmentId, setExpandedDepartmentId] = useState("");
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
+  const [departmentCatalog, setDepartmentCatalog] = useState<HospitalDepartmentListing[]>([]);
+  const [departmentCatalogLoading, setDepartmentCatalogLoading] = useState(false);
+  const [departmentCatalogError, setDepartmentCatalogError] = useState("");
+  const [departmentCatalogLoaded, setDepartmentCatalogLoaded] = useState(false);
+  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [showAppointments, setShowAppointments] = useState(false);
   const [appointments, setAppointments] = useState<PatientAppointment[]>([]);
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
@@ -721,27 +828,135 @@ export default function HospitalUser() {
   const [showBooking, setShowBooking] = useState(false);
   const [bookingReturnToProfile, setBookingReturnToProfile] = useState(false);
   const [selectedDate, setSelectedDate] = useState("");
-  const [calendarMonth, setCalendarMonth] = useState(
-    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-  );
-  const [patientDetails, setPatientDetails] = useState({
+  const [patientType, setPatientType] = useState<"self" | "family">("self");
+  const [selfPatientDetails, setSelfPatientDetails] = useState<PatientDetails>({
     name: "",
+    age: "",
     dateOfBirth: "",
     gender: "",
     mobile: "",
     email: "",
     reason: "",
   });
-  const [patientProfileLoading, setPatientProfileLoading] = useState(false);
+  const [familyPatientDetails, setFamilyPatientDetails] = useState<PatientDetails>({
+    name: "",
+    age: "",
+    dateOfBirth: "",
+    gender: "",
+    mobile: "",
+    email: "",
+    reason: "",
+  });
+  const [patientProfileLoading, setPatientProfileLoading] = useState(true);
   const [patientProfileError, setPatientProfileError] = useState("");
   const [patientValidationErrors, setPatientValidationErrors] = useState<
     Record<string, string>
   >({});
   const [bookingNotice, setBookingNotice] = useState("");
+  const bookingValidationInProgress = useRef(false);
+  const [currentUserId, setCurrentUserId] = useState("");
 
   useEffect(() => {
     void loadHospitals();
   }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    async function loadProfile() {
+      try {
+        const user = await getCurrentUser();
+        if (!isCurrent || !user) return;
+
+        setCurrentUserId(user.id);
+        const profile = await getUserProfile(user.id);
+        if (!isCurrent) return;
+        setUserProfile(profile);
+
+        const dateOfBirth = profile?.date_of_birth || "";
+        const profileAge =
+          typeof profile?.age === "number" &&
+          Number.isInteger(profile.age) &&
+          profile.age >= 1 &&
+          profile.age <= 125
+            ? String(profile.age)
+            : ageFromDateOfBirth(dateOfBirth);
+        const profileGender = profile?.gender?.trim().toLowerCase() || "";
+        const gender = ["female", "male", "non-binary", "other", "prefer not to say"]
+          .find((option) => option === profileGender) ?? "";
+
+        setSelfPatientDetails({
+          name: profile?.full_name?.trim() || user.user_metadata?.full_name || "",
+          age: profileAge,
+          dateOfBirth,
+          gender,
+          mobile: profile?.phone || "",
+          email: profile?.email || user.email || "",
+          reason: "",
+        });
+      } catch (err) {
+        if (!isCurrent) return;
+        setPatientProfileError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load saved patient details. You can enter them below.",
+        );
+      } finally {
+        if (isCurrent) setPatientProfileLoading(false);
+      }
+    }
+
+    void loadProfile();
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hospitals.length === 0) {
+      setDepartmentCatalog([]);
+      setDepartmentCatalogError("");
+      setDepartmentCatalogLoading(false);
+      setDepartmentCatalogLoaded(false);
+      return;
+    }
+
+    let isCurrent = true;
+    setDepartmentCatalogLoading(true);
+    setDepartmentCatalogLoaded(false);
+    setDepartmentCatalogError("");
+
+    getHospitalDepartmentsForHospitals(hospitals.map((hospital) => hospital.id))
+      .then((data) => {
+        if (!isCurrent) return;
+        const hospitalsById = new Map(
+          hospitals.map((hospital) => [hospital.id, hospital.name]),
+        );
+        setDepartmentCatalog(
+          data.map((department) => ({
+            department,
+            hospitalName: hospitalsById.get(department.hospital_id) || "Hospital",
+          })),
+        );
+        setDepartmentCatalogLoaded(true);
+      })
+      .catch((err: unknown) => {
+        if (!isCurrent) return;
+        setDepartmentCatalogError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load hospital departments.",
+        );
+        setDepartmentCatalogLoaded(false);
+      })
+      .finally(() => {
+        if (isCurrent) setDepartmentCatalogLoading(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [hospitals]);
 
   useEffect(() => {
     if (loading) return;
@@ -815,47 +1030,6 @@ export default function HospitalUser() {
     };
   }, [showAppointments, appointmentsReloadKey]);
 
-  useEffect(() => {
-    if (!showBooking) return;
-
-    let isCurrent = true;
-
-    async function loadPatientProfile() {
-      try {
-        const user = await getCurrentUser();
-        if (!user) return;
-        const profile = await getUserProfile(user.id);
-        if (!isCurrent) return;
-
-        const profileGender = profile?.gender?.toLowerCase();
-        const gender = ["female", "male", "non-binary", "other", "prefer not to say"]
-          .find((option) => option === profileGender) ?? "";
-
-        setPatientDetails((current) => ({
-          ...current,
-          name: current.name || profile?.full_name || user.user_metadata?.full_name || "",
-          dateOfBirth: current.dateOfBirth || profile?.date_of_birth || "",
-          gender: current.gender || gender,
-          mobile: current.mobile || profile?.phone || "",
-          email: current.email || profile?.email || user.email || "",
-        }));
-      } catch (err) {
-        if (!isCurrent) return;
-        setPatientProfileError(
-          err instanceof Error
-            ? err.message
-            : "Unable to load saved patient details. You can enter them below.",
-        );
-      } finally {
-        if (isCurrent) setPatientProfileLoading(false);
-      }
-    }
-    void loadPatientProfile();
-    return () => {
-      isCurrent = false;
-    };
-  }, [showBooking]);
-
   async function loadHospitals() {
     try {
       setLoading(true);
@@ -874,6 +1048,7 @@ export default function HospitalUser() {
     setSelectedDepartment(null);
     setShowDepartments(false);
     setDoctorSearch("");
+    setExpandedDepartmentId("");
     setDepartments([]);
     setDoctors([]);
     setSchedules([]);
@@ -882,7 +1057,13 @@ export default function HospitalUser() {
     try {
       setDetailsLoading(true);
       const [departmentData, doctorData, scheduleData] = await Promise.all([
-        getHospitalDepartments(hospital.id),
+        !departmentCatalogLoaded || departmentCatalogError
+          ? getHospitalDepartments(hospital.id)
+          : Promise.resolve(
+              departmentCatalog
+                .filter((item) => item.department.hospital_id === hospital.id)
+                .map((item) => item.department),
+            ),
         getHospitalDoctors(hospital.id),
         getHospitalSchedules(hospital.id),
       ]);
@@ -904,8 +1085,16 @@ export default function HospitalUser() {
       const location = hospital.city || hospital.district || hospital.state || "";
       if (typeFilter !== "all" && hospital.type !== typeFilter) return false;
       if (locationFilter !== "all" && location !== locationFilter) return false;
+      if (
+        departmentFilter &&
+        !departmentCatalog.some(
+          (item) =>
+            item.department.name === departmentFilter &&
+            item.department.hospital_id === hospital.id,
+        )
+      ) return false;
       if (!value) return true;
-      return [
+        const hospitalMatches = [
         hospital.name,
         hospital.city,
         hospital.district,
@@ -914,8 +1103,14 @@ export default function HospitalUser() {
         hospital.address,
         hospital.pin,
       ].some((item) => item?.toLowerCase().includes(value));
+      const departmentMatches = departmentCatalog.some(
+        (item) =>
+          item.department.hospital_id === hospital.id &&
+          item.department.name.toLowerCase().includes(value),
+      );
+      return hospitalMatches || departmentMatches;
     });
-  }, [hospitals, search, typeFilter, locationFilter]);
+  }, [hospitals, search, typeFilter, locationFilter, departmentFilter, departmentCatalog]);
 
   const hospitalTypes = useMemo(
     () => [...new Set(hospitals.map((hospital) => hospital.type).filter(Boolean))].sort(),
@@ -931,6 +1126,46 @@ export default function HospitalUser() {
     ].sort(),
     [hospitals],
   );
+  const popularDepartments = useMemo(() => {
+    const groups = new Map<string, { name: string; hospitalIds: Set<string> }>();
+    for (const item of departmentCatalog) {
+      const key = item.department.name.trim().toLocaleLowerCase();
+      if (!key) continue;
+      const existing = groups.get(key) || {
+        name: item.department.name.trim(),
+        hospitalIds: new Set<string>(),
+      };
+      existing.hospitalIds.add(item.department.hospital_id);
+      groups.set(key, existing);
+    }
+
+    return [...groups.values()]
+      .map((group) => ({ name: group.name, hospitalCount: group.hospitalIds.size }))
+      .sort((left, right) => right.hospitalCount - left.hospitalCount || left.name.localeCompare(right.name))
+      .slice(0, 8);
+  }, [departmentCatalog]);
+  const profileLocality = getProfileLocation(userProfile);
+  const nearbyHospitals = useMemo(
+    () => profileLocality
+      ? hospitals.filter((hospital) => matchesProfileLocality(hospital, profileLocality))
+      : [],
+    [hospitals, profileLocality],
+  );
+  const groupedAppointments = useMemo(() => ({
+    upcoming: appointments.filter((appointment) => getAppointmentStatusGroup(appointment) === "upcoming"),
+    completed: appointments.filter((appointment) => getAppointmentStatusGroup(appointment) === "completed"),
+    cancelled: appointments.filter((appointment) => getAppointmentStatusGroup(appointment) === "cancelled"),
+    other: appointments.filter((appointment) => getAppointmentStatusGroup(appointment) === "other"),
+  }), [appointments]);
+  const patientDetails = patientType === "self" ? selfPatientDetails : familyPatientDetails;
+
+  function updatePatientDetails(update: Partial<PatientDetails>) {
+    if (patientType === "self") {
+      setSelfPatientDetails((current) => ({ ...current, ...update }));
+    } else {
+      setFamilyPatientDetails((current) => ({ ...current, ...update }));
+    }
+  }
 
   const filteredDoctors = useMemo(() => {
     const query = doctorSearch.trim().toLowerCase();
@@ -972,10 +1207,11 @@ export default function HospitalUser() {
   }
 
   function formatAppointmentDate(dateValue: string) {
-    const date = new Date(`${dateValue}T12:00:00`);
+    const date = dateFromISTKey(dateValue);
     return Number.isNaN(date.getTime())
       ? dateValue
       : date.toLocaleDateString("en-IN", {
+          timeZone: "Asia/Kolkata",
           weekday: "short",
           day: "numeric",
           month: "short",
@@ -984,11 +1220,11 @@ export default function HospitalUser() {
   }
 
   function formatAppointmentTime(time: string) {
-    const [hours, minutes] = time.split(":").map(Number);
-    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return time;
-    const date = new Date();
-    date.setHours(hours, minutes, 0, 0);
+    const normalizedTime = time.length === 5 ? `${time}:00` : time;
+    const date = new Date(`${todayDateKey}T${normalizedTime}+05:30`);
+    if (Number.isNaN(date.getTime())) return time;
     return date.toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
       hour: "numeric",
       minute: "2-digit",
     });
@@ -1000,6 +1236,59 @@ export default function HospitalUser() {
     return type || "Consultation";
   }
 
+  function renderAppointmentCards(items: PatientAppointment[]) {
+    if (items.length === 0) {
+      return <p className="hu-meta">No appointments in this category.</p>;
+    }
+
+    return (
+      <div className="hu-appointment-grid">
+        {items.map((appointment) => (
+          <article className="hu-appointment-card" key={appointment.id}>
+            <header className="hu-appointment-card-header">
+              <div className="hu-appointment-doctor">
+                <span className="hu-appointment-icon"><Stethoscope size={19} /></span>
+                <div>
+                  <h2>{appointment.doctorName || "Doctor name not available"}</h2>
+                  <p>{appointment.specialty || appointmentTypeLabel(appointment.appointmentType)}</p>
+                </div>
+              </div>
+              <span className="hu-appointment-status">
+                {appointment.status.replace(/[_-]/g, " ") || "Status not available"}
+              </span>
+            </header>
+            <div className="hu-appointment-details">
+              <div className="hu-appointment-detail">
+                <CalendarDays size={16} />
+                <span>{formatAppointmentDate(appointment.appointmentDate)}</span>
+              </div>
+              <div className="hu-appointment-detail">
+                <Clock size={16} />
+                <span>{formatAppointmentTime(appointment.startTime)} – {formatAppointmentTime(appointment.endTime)} IST</span>
+              </div>
+              <div className="hu-appointment-detail">
+                <Building2 size={16} />
+                <span>{appointmentTypeLabel(appointment.appointmentType)}</span>
+              </div>
+            </div>
+            <div className="hu-appointment-payment">
+              Payment: {appointment.paymentStatus.replace(/[_-]/g, " ") || "Status not available"} · Fee: {formatFee(appointment.consultationFee)}
+            </div>
+            <footer className="hu-appointment-footer">
+              <button
+                type="button"
+                className="hu-btn secondary hu-full"
+                onClick={() => setSelectedAppointment(appointment)}
+              >
+                View Details <ChevronRight size={16} />
+              </button>
+            </footer>
+          </article>
+        ))}
+      </div>
+    );
+  }
+
   const doctorSchedules = selectedDoctor
     ? schedules.filter((schedule) => schedule.doctor_id === selectedDoctor.id)
     : [];
@@ -1008,64 +1297,68 @@ export default function HospitalUser() {
     const end = scheduleTimeInMinutes(schedule.end);
     return start !== null && end !== null && end > start;
   });
-  const calendarCells = useMemo(() => {
-    const firstOfMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
-    const offset = (firstOfMonth.getDay() + 6) % 7;
-    return Array.from({ length: 42 }, (_, index) =>
-      new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), index - offset + 1),
-    );
-  }, [calendarMonth]);
+  const todayDateKey = istDateKey();
+  const calendarDates = useMemo(
+    () => Array.from({ length: 14 }, (_, index) => dateFromISTKey(addDaysToDateKey(todayDateKey, index))),
+    [todayDateKey],
+  );
   const selectedDateSchedules = selectedDate
     ? validDoctorSchedules.filter((schedule) =>
         schedule.date
           ? schedule.date === selectedDate
-          : schedule.day === new Date(`${selectedDate}T12:00:00`).getDay(),
+          : schedule.day === dateFromISTKey(selectedDate).getUTCDay(),
       )
     : [];
-  const todayDateKey = localDateKey(new Date());
 
   function isPublishedConsultationDay(date: Date) {
-    if (!selectedDoctor || date < new Date(`${todayDateKey}T00:00:00`)) return false;
-    const dateKey = localDateKey(date);
+    if (!selectedDoctor) return false;
+    const dateKey = istDateKey(date);
     return validDoctorSchedules.some((schedule) =>
       schedule.date
         ? schedule.date === dateKey
-        : schedule.day === date.getDay(),
+        : schedule.day === date.getUTCDay(),
     );
   }
 
   function openBooking(returnToProfile: boolean) {
     setBookingReturnToProfile(returnToProfile);
     setSelectedDate("");
-    setPatientProfileLoading(true);
-    setPatientProfileError("");
     setPatientValidationErrors({});
     setBookingNotice("");
-    setCalendarMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+    setPatientType("self");
+    setFamilyPatientDetails({
+      name: "",
+      age: "",
+      dateOfBirth: "",
+      gender: "",
+      mobile: "",
+      email: "",
+      reason: "",
+    });
     setShowBooking(true);
   }
 
   function submitBookingDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (bookingValidationInProgress.current) return;
+    bookingValidationInProgress.current = true;
+    const patientDetails = patientType === "self" ? selfPatientDetails : familyPatientDetails;
     const errors: Record<string, string> = {};
     if (!patientDetails.name.trim()) errors.name = "Enter the patient's name.";
-    if (!patientDetails.dateOfBirth) {
-      errors.dateOfBirth = "Select the patient's date of birth.";
-    } else {
-      const birthDate = new Date(`${patientDetails.dateOfBirth}T00:00:00`);
-      const age = new Date().getFullYear() - birthDate.getFullYear();
-      if (Number.isNaN(birthDate.getTime()) || birthDate > new Date() || age > 130) {
-        errors.dateOfBirth = "Enter a valid date of birth.";
-      }
+    const age = Number(patientDetails.age);
+    if (!patientDetails.age.trim()) {
+      errors.age = "Enter the patient's age.";
+    } else if (!Number.isInteger(age) || age < 1 || age > 125) {
+      errors.age = "Age must be a whole number between 1 and 125.";
     }
     if (!patientDetails.gender) errors.gender = "Select a gender.";
+    if (!patientDetails.reason.trim()) errors.reason = "Enter a reason for the visit.";
     const mobileDigits = patientDetails.mobile.replace(/\D/g, "");
-    if (!patientDetails.mobile.trim()) {
-      errors.mobile = "Enter a mobile number.";
-    } else if (
-      !/^[+\d\s()-]+$/.test(patientDetails.mobile) ||
-      mobileDigits.length < 7 ||
-      mobileDigits.length > 15
+    if (
+      patientDetails.mobile.trim() &&
+      (!/^[+\d\s()-]+$/.test(patientDetails.mobile) ||
+        mobileDigits.length < 7 ||
+        mobileDigits.length > 15)
     ) {
       errors.mobile = "Enter a valid mobile number.";
     }
@@ -1077,12 +1370,16 @@ export default function HospitalUser() {
     }
     setPatientValidationErrors(errors);
     setBookingNotice("");
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length) {
+      bookingValidationInProgress.current = false;
+      return;
+    }
 
+    bookingValidationInProgress.current = false;
     setBookingNotice(
       selectedDate
-        ? "Your details are valid, but this Hospital Module does not provide live slot availability or appointment booking. No appointment has been created."
-        : "Select a published consultation date first. Live slot availability and appointment booking are not connected in this Hospital Module.",
+        ? "Details validated only. This module has no supported hospital booking operation or live slot availability, so no appointment was submitted or created."
+        : "Details validated only. Select a published consultation date. Live slot availability and booking are not supported here, so no appointment was submitted or created.",
     );
   }
 
@@ -1535,6 +1832,23 @@ export default function HospitalUser() {
           height: 100%;
         }
         .hu-department-card-content { flex: 1; }
+        .hu-department-expanded {
+          display: grid;
+          gap: 12px;
+          margin-top: 12px;
+          padding-top: 12px;
+          border-top: 1px solid #e8eee9;
+        }
+        .hu-department-doctor {
+          padding: 12px;
+          border: 1px solid #e4ece6;
+          border-radius: 11px;
+          background: #fbfdfb;
+        }
+        .hu-department-doctor h4 { margin: 0 0 6px; color: #214832; font-size: 14px; }
+        .hu-department-doctor p { margin: 5px 0; color: #697d71; font-size: 12px; }
+        .hu-department-doctor ul { display: grid; gap: 5px; margin: 9px 0; padding-left: 18px; color: #526d5c; font-size: 11px; line-height: 1.5; }
+        .hu-department-doctor .hu-btn { width: 100%; margin-top: 6px; }
         .hu-department-card > .hu-btn {
           width: 100%;
           min-height: 44px;
@@ -1792,7 +2106,8 @@ export default function HospitalUser() {
         .hu-booking-calendar-head button:disabled { color: #aab8af; cursor: not-allowed; }
         .hu-booking-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
         .hu-booking-weekday { padding: 8px 2px; color: #829087; text-align: center; font-size: 11px; font-weight: 700; }
-        .hu-booking-day { display: grid; min-height: 40px; place-items: center; border-radius: 11px; background: transparent; color: #344d40; font-size: 13px; }
+        .hu-booking-day { display: grid; min-height: 54px; place-items: center; gap: 2px; border-radius: 11px; background: transparent; color: #344d40; font-size: 11px; text-align: center; }
+        .hu-booking-day strong { font-size: 12px; }
         button.hu-booking-day { border: 1px solid transparent; cursor: pointer; transition: background .16s ease, border-color .16s ease; }
         button.hu-booking-day:hover:not(:disabled) { border-color: #b7dac4; background: #f3faf5; }
         button.hu-booking-day.is-scheduled { background: #eaf5ee; color: var(--alakart-primary-green); font-weight: 800; }
@@ -1864,7 +2179,7 @@ export default function HospitalUser() {
                 <div className="hu-info"><small>Doctor</small><strong>{selectedAppointment.doctorName || "Not available"}</strong></div>
                 <div className="hu-info"><small>Specialty</small><strong>{selectedAppointment.specialty || "Not available"}</strong></div>
                 <div className="hu-info"><small>Date</small><strong>{formatAppointmentDate(selectedAppointment.appointmentDate)}</strong></div>
-                <div className="hu-info"><small>Time</small><strong>{formatAppointmentTime(selectedAppointment.startTime)} – {formatAppointmentTime(selectedAppointment.endTime)}</strong></div>
+                <div className="hu-info"><small>Time</small><strong>{formatAppointmentTime(selectedAppointment.startTime)} – {formatAppointmentTime(selectedAppointment.endTime)} IST</strong></div>
                 <div className="hu-info"><small>Consultation mode</small><strong>{appointmentTypeLabel(selectedAppointment.appointmentType)}</strong></div>
                 <div className="hu-info"><small>Appointment status</small><strong>{selectedAppointment.status.replace(/[_-]/g, " ") || "Not available"}</strong></div>
                 <div className="hu-info"><small>Payment status</small><strong>{selectedAppointment.paymentStatus.replace(/[_-]/g, " ") || "Not available"}</strong></div>
@@ -1913,49 +2228,24 @@ export default function HospitalUser() {
                 <p>Your existing patient appointment history is empty. Appointments from supported Alakart booking flows will appear here.</p>
               </div>
             ) : (
-              <div className="hu-appointment-grid">
-                {appointments.map((appointment) => (
-                  <article className="hu-appointment-card" key={appointment.id}>
-                    <header className="hu-appointment-card-header">
-                      <div className="hu-appointment-doctor">
-                        <span className="hu-appointment-icon"><Stethoscope size={19} /></span>
-                        <div>
-                          <h2>{appointment.doctorName || "Doctor name not available"}</h2>
-                          <p>{appointment.specialty || appointmentTypeLabel(appointment.appointmentType)}</p>
-                        </div>
-                      </div>
-                      <span className="hu-appointment-status">
-                        {appointment.status.replace(/[_-]/g, " ") || "Status not available"}
-                      </span>
-                    </header>
-                    <div className="hu-appointment-details">
-                      <div className="hu-appointment-detail">
-                        <CalendarDays size={16} />
-                        <span>{formatAppointmentDate(appointment.appointmentDate)}</span>
-                      </div>
-                      <div className="hu-appointment-detail">
-                        <Clock size={16} />
-                        <span>{formatAppointmentTime(appointment.startTime)} – {formatAppointmentTime(appointment.endTime)}</span>
-                      </div>
-                      <div className="hu-appointment-detail">
-                        <Building2 size={16} />
-                        <span>{appointmentTypeLabel(appointment.appointmentType)}</span>
-                      </div>
-                    </div>
-                    <div className="hu-appointment-payment">
-                      Payment: {appointment.paymentStatus.replace(/[_-]/g, " ") || "Status not available"} · Fee: {formatFee(appointment.consultationFee)}
-                    </div>
-                    <footer className="hu-appointment-footer">
-                      <button
-                        type="button"
-                        className="hu-btn secondary hu-full"
-                        onClick={() => setSelectedAppointment(appointment)}
-                      >
-                        View Details <ChevronRight size={16} />
-                      </button>
-                    </footer>
-                  </article>
+              <div className="hu-appointment-groups">
+                {([
+                  ["Upcoming", groupedAppointments.upcoming],
+                  ["Completed", groupedAppointments.completed],
+                  ["Cancelled", groupedAppointments.cancelled],
+                ] as const).map(([label, items]) => (
+                  <section className="hu-section" key={label}>
+                    <h2 className="hu-section-title"><CalendarCheck size={19} /> {label} ({items.length})</h2>
+                    {renderAppointmentCards(items)}
+                  </section>
                 ))}
+                {groupedAppointments.other.length > 0 && (
+                  <section className="hu-section">
+                    <h2 className="hu-section-title"><CalendarCheck size={19} /> Other statuses ({groupedAppointments.other.length})</h2>
+                    {renderAppointmentCards(groupedAppointments.other)}
+                    <p className="hu-meta">The available appointment status is not classifiable as upcoming, completed, or cancelled.</p>
+                  </section>
+                )}
               </div>
             )}
           </>
@@ -2005,62 +2295,46 @@ export default function HospitalUser() {
                 </section>
 
                 <section className="hu-booking-card">
-                  <h2><CalendarDays size={19} /> Select appointment date</h2>
+                  <h2><CalendarDays size={19} /> Select a date in the next 14 days</h2>
                   <div className="hu-booking-calendar-head">
-                    <button
-                      type="button"
-                      aria-label="Previous month"
-                      disabled={calendarMonth.getFullYear() === new Date().getFullYear() && calendarMonth.getMonth() === new Date().getMonth()}
-                      onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}
-                    >
-                      <ChevronLeft size={17} />
-                    </button>
-                    <strong>{calendarMonth.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</strong>
-                    <button
-                      type="button"
-                      aria-label="Next month"
-                      onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}
-                    >
-                      <ChevronRight size={17} />
-                    </button>
+                    <strong>Dates shown in India Standard Time (IST)</strong>
                   </div>
                   <div className="hu-booking-calendar" role="grid" aria-label="Select a consultation date">
-                    {WEEKDAYS.map((day) => <span className="hu-booking-weekday" key={day}>{day}</span>)}
-                    {calendarCells.map((date) => {
-                      const dateKey = localDateKey(date);
-                      const sameMonth = date.getMonth() === calendarMonth.getMonth();
-                      const scheduled = sameMonth && isPublishedConsultationDay(date);
+                    {calendarDates.map((date) => {
+                      const dateKey = istDateKey(date);
+                      const scheduled = isPublishedConsultationDay(date);
                       const chosen = dateKey === selectedDate;
                       return (
                         <button
                           type="button"
                           role="gridcell"
                           key={dateKey}
-                          className={`hu-booking-day${sameMonth ? "" : " is-outside"}${scheduled ? " is-scheduled" : ""}${chosen ? " is-selected" : ""}`}
+                          className={`hu-booking-day${scheduled ? " is-scheduled" : ""}${chosen ? " is-selected" : ""}`}
                           disabled={!scheduled}
                           aria-pressed={chosen}
-                          aria-label={date.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+                          aria-label={date.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric" })}
                           onClick={() => { setSelectedDate(dateKey); setBookingNotice(""); }}
                         >
-                          {date.getDate()}
+                          <span>{date.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short" })}</span>
+                          <strong>{date.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })}</strong>
                         </button>
                       );
                     })}
                   </div>
                   <div className="hu-booking-legend">
                     <span><i /> Published consultation day</span>
-                    <span>Past and unscheduled dates are disabled</span>
+                    <span>Unpublished dates are disabled. The schedule is not live slot availability.</span>
                   </div>
                   {selectedDate ? (
                     <>
                       <div className="hu-booking-selected-date">
-                        Selected date: <strong>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</strong>
+                        Selected date: <strong>{dateFromISTKey(selectedDate).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric" })} (IST)</strong>
                       </div>
                       <div className="hu-booking-hours">
                         {selectedDateSchedules.map((schedule) => (
                           <article key={schedule.id}>
-                            <strong>{formatAppointmentTime(schedule.start)} – {formatAppointmentTime(schedule.end)}</strong>
-                            <span>{Number.isFinite(schedule.duration) && schedule.duration > 0 ? `${schedule.duration} min consultation` : "Duration not available"}{schedule.break_start && schedule.break_end ? ` · Break ${formatAppointmentTime(schedule.break_start)} – ${formatAppointmentTime(schedule.break_end)}` : ""}</span>
+                            <strong>{formatAppointmentTime(schedule.start)} – {formatAppointmentTime(schedule.end)} IST</strong>
+                            <span>Published schedule hours, not bookable slots.{Number.isFinite(schedule.duration) && schedule.duration > 0 ? ` Listed duration: ${schedule.duration} min` : ""}{schedule.break_start && schedule.break_end ? ` · Break ${formatAppointmentTime(schedule.break_start)} – ${formatAppointmentTime(schedule.break_end)} IST` : ""}</span>
                           </article>
                         ))}
                       </div>
@@ -2086,8 +2360,41 @@ export default function HospitalUser() {
                     <div className="hu-booking-skeleton" role="status" aria-label="Loading saved patient details" />
                   ) : (
                     <>
-                      <p className="hu-booking-profile-note">Fields marked required must be completed. Saved patient details are prefilled when available.</p>
+                      <div className="hu-filter-chips" role="group" aria-label="Appointment patient">
+                        <button
+                          type="button"
+                          className={`hu-filter-chip${patientType === "self" ? " active" : ""}`}
+                          aria-pressed={patientType === "self"}
+                          onClick={() => {
+                            setPatientType("self");
+                            setPatientValidationErrors({});
+                            setBookingNotice("");
+                          }}
+                        >
+                          Self
+                        </button>
+                        <button
+                          type="button"
+                          className={`hu-filter-chip${patientType === "family" ? " active" : ""}`}
+                          aria-pressed={patientType === "family"}
+                          onClick={() => {
+                            setPatientType("family");
+                            setPatientValidationErrors({});
+                            setBookingNotice("");
+                          }}
+                        >
+                          Family member
+                        </button>
+                      </div>
+                      <p className="hu-booking-profile-note">
+                        {patientType === "self"
+                          ? "Self uses your saved profile details when available. Changes here do not update your profile."
+                          : "Enter the family member's details. These fields are kept separate from your profile."}
+                      </p>
                       {patientProfileError && <p className="hu-booking-profile-error">{patientProfileError}</p>}
+                      {!currentUserId && (
+                        <p className="hu-booking-profile-error">No authenticated patient profile is available in this session.</p>
+                      )}
                       <form className="hu-booking-form" id="hu-patient-details" onSubmit={submitBookingDetails} noValidate>
                         <label className="hu-booking-field">
                           Patient name <span aria-hidden="true">*</span>
@@ -2096,22 +2403,40 @@ export default function HospitalUser() {
                             value={patientDetails.name}
                             aria-invalid={Boolean(patientValidationErrors.name)}
                             aria-describedby={patientValidationErrors.name ? "hu-name-error" : undefined}
-                            onChange={(event) => setPatientDetails((value) => ({ ...value, name: event.target.value }))}
+                            onChange={(event) => updatePatientDetails({ name: event.target.value })}
                           />
                           {patientValidationErrors.name && <span className="hu-booking-error" id="hu-name-error">{patientValidationErrors.name}</span>}
                         </label>
                         <label className="hu-booking-field">
-                          Date of birth <span aria-hidden="true">*</span>
+                          Age <span aria-hidden="true">*</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={125}
+                            step={1}
+                            inputMode="numeric"
+                            value={patientDetails.age}
+                            aria-invalid={Boolean(patientValidationErrors.age)}
+                            aria-describedby={patientValidationErrors.age ? "hu-age-error" : undefined}
+                            onChange={(event) => updatePatientDetails({ age: event.target.value })}
+                          />
+                          {patientValidationErrors.age && <span className="hu-booking-error" id="hu-age-error">{patientValidationErrors.age}</span>}
+                        </label>
+                        <label className="hu-booking-field">
+                          Date of birth <span>(optional)</span>
                           <input
                             type="date"
                             max={todayDateKey}
                             autoComplete="bday"
                             value={patientDetails.dateOfBirth}
-                            aria-invalid={Boolean(patientValidationErrors.dateOfBirth)}
-                            aria-describedby={patientValidationErrors.dateOfBirth ? "hu-dob-error" : undefined}
-                            onChange={(event) => setPatientDetails((value) => ({ ...value, dateOfBirth: event.target.value }))}
+                            onChange={(event) => {
+                              const dateOfBirth = event.target.value;
+                              updatePatientDetails({
+                                dateOfBirth,
+                                ...(patientType === "self" ? { age: ageFromDateOfBirth(dateOfBirth) } : {}),
+                              });
+                            }}
                           />
-                          {patientValidationErrors.dateOfBirth && <span className="hu-booking-error" id="hu-dob-error">{patientValidationErrors.dateOfBirth}</span>}
                         </label>
                         <label className="hu-booking-field">
                           Gender <span aria-hidden="true">*</span>
@@ -2119,7 +2444,7 @@ export default function HospitalUser() {
                             value={patientDetails.gender}
                             aria-invalid={Boolean(patientValidationErrors.gender)}
                             aria-describedby={patientValidationErrors.gender ? "hu-gender-error" : undefined}
-                            onChange={(event) => setPatientDetails((value) => ({ ...value, gender: event.target.value }))}
+                            onChange={(event) => updatePatientDetails({ gender: event.target.value })}
                           >
                             <option value="">Select gender</option>
                             <option value="female">Female</option>
@@ -2138,7 +2463,7 @@ export default function HospitalUser() {
                             value={patientDetails.mobile}
                             aria-invalid={Boolean(patientValidationErrors.mobile)}
                             aria-describedby={patientValidationErrors.mobile ? "hu-mobile-error" : undefined}
-                            onChange={(event) => setPatientDetails((value) => ({ ...value, mobile: event.target.value }))}
+                            onChange={(event) => updatePatientDetails({ mobile: event.target.value })}
                           />
                           {patientValidationErrors.mobile && <span className="hu-booking-error" id="hu-mobile-error">{patientValidationErrors.mobile}</span>}
                         </label>
@@ -2150,16 +2475,19 @@ export default function HospitalUser() {
                             value={patientDetails.email}
                             aria-invalid={Boolean(patientValidationErrors.email)}
                             aria-describedby={patientValidationErrors.email ? "hu-email-error" : undefined}
-                            onChange={(event) => setPatientDetails((value) => ({ ...value, email: event.target.value }))}
+                            onChange={(event) => updatePatientDetails({ email: event.target.value })}
                           />
                           {patientValidationErrors.email && <span className="hu-booking-error" id="hu-email-error">{patientValidationErrors.email}</span>}
                         </label>
                         <label className="hu-booking-field full">
-                          Reason for visit <span>(optional)</span>
+                          Reason for visit <span aria-hidden="true">*</span>
                           <textarea
                             value={patientDetails.reason}
-                            onChange={(event) => setPatientDetails((value) => ({ ...value, reason: event.target.value }))}
+                            aria-invalid={Boolean(patientValidationErrors.reason)}
+                            aria-describedby={patientValidationErrors.reason ? "hu-reason-error" : undefined}
+                            onChange={(event) => updatePatientDetails({ reason: event.target.value })}
                           />
+                          {patientValidationErrors.reason && <span className="hu-booking-error" id="hu-reason-error">{patientValidationErrors.reason}</span>}
                         </label>
                       </form>
                     </>
@@ -2173,7 +2501,7 @@ export default function HospitalUser() {
                   <div><dt>Hospital</dt><dd>{selectedHospital.name || "Not available"}</dd></div>
                   <div><dt>Department</dt><dd>{departments.find((item) => item.id === selectedDoctor.department_id)?.name || "Not available"}</dd></div>
                   <div><dt>Doctor</dt><dd>{selectedDoctor.name || "Not available"}</dd></div>
-                  <div><dt>Date</dt><dd>{selectedDate ? new Date(`${selectedDate}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Not selected"}</dd></div>
+                  <div><dt>Date</dt><dd>{selectedDate ? dateFromISTKey(selectedDate).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }) : "Not selected"}</dd></div>
                   <div><dt>Selected time</dt><dd>Not available</dd></div>
                   <div><dt>Consultation mode</dt><dd>{[...new Set(validDoctorSchedules.map((schedule) => schedule.mode).filter(Boolean))].join(", ") || "Not available"}</dd></div>
                   <div className="hu-booking-fee"><dt>Consultation fee</dt><dd>{formatFee(selectedDoctor.fee) === "Fee not available" ? "Not available" : formatFee(selectedDoctor.fee)}</dd></div>
@@ -2184,9 +2512,9 @@ export default function HospitalUser() {
                   className="hu-btn hu-full hu-booking-submit"
                   disabled={patientProfileLoading}
                 >
-                  Confirm Appointment <ChevronRight size={16} />
+                  Validate Details <ChevronRight size={16} />
                 </button>
-                <p className="hu-booking-limitation">Booking is not connected for Hospital Module doctors. No appointment or payment will be submitted from this page.</p>
+                <p className="hu-booking-limitation">Validation only. No Hospital appointment booking RPC or live-slot service is available in this web module. This action never submits an appointment or payment.</p>
                 {bookingNotice && <p className="hu-booking-notice" role="status">{bookingNotice}</p>}
               </aside>
             </div>
@@ -2228,13 +2556,13 @@ export default function HospitalUser() {
                     <article className="hu-list-card hu-schedule-card" key={schedule.id}>
                       <div className="hu-schedule-time">
                         <span><Clock size={14} />{DAYS[schedule.day] || "Day not specified"}</span>
-                        {schedule.date && <span>{schedule.date}</span>}
+                        {schedule.date && <span>{formatAppointmentDate(schedule.date)}</span>}
                       </div>
                       <div className="hu-schedule-meta">
-                        <p><strong>Hours:</strong> {schedule.start || "Not specified"} – {schedule.end || "Not specified"}</p>
+                        <p><strong>Hours:</strong> {formatAppointmentTime(schedule.start)} – {formatAppointmentTime(schedule.end)} IST</p>
                         <p><strong>Department:</strong> {departments.find((item) => item.id === selectedDoctor.department_id)?.name || "Not specified"}</p>
                         <p><strong>Duration:</strong> {Number.isFinite(schedule.duration) ? `${schedule.duration} minutes` : "Not specified"}</p>
-                        <p><strong>Break:</strong> {schedule.break_start && schedule.break_end ? `${schedule.break_start} – ${schedule.break_end}` : "Not specified"}</p>
+                        <p><strong>Break:</strong> {schedule.break_start && schedule.break_end ? `${formatAppointmentTime(schedule.break_start)} – ${formatAppointmentTime(schedule.break_end)} IST` : "Not specified"}</p>
                         <p><strong>Consultation mode:</strong> {schedule.mode || "Not specified"}</p>
                       </div>
                     </article>
@@ -2406,14 +2734,20 @@ export default function HospitalUser() {
                         : "Emergency Not Available"}
                   </span>
                 </div>
-                {selectedHospital.location_url && (
-                  <a className="hu-btn" href={selectedHospital.location_url} target="_blank" rel="noopener noreferrer">
+                {selectedHospital.location_url && isSafeWebUrl(selectedHospital.location_url) && (
+                  <a className="hu-btn" href={selectedHospital.location_url.startsWith("http") ? selectedHospital.location_url : `https://${selectedHospital.location_url}`} target="_blank" rel="noopener noreferrer">
                     <MapPin size={16} /> View on Google Maps
                   </a>
                 )}
               </div>
               {selectedHospital.photo_url ? (
-                <img src={selectedHospital.photo_url} alt={selectedHospital.name} />
+                <img
+                  src={selectedHospital.photo_url}
+                  alt={selectedHospital.name}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                />
               ) : (
                 <div className="hu-image-placeholder" style={{ height: 270, borderRadius: 12 }}>
                   <HospitalIcon size={68} />
@@ -2469,6 +2803,17 @@ export default function HospitalUser() {
                     <strong>Not specified</strong>
                   )}
                 </div>
+                <div className="hu-info">
+                  <small>Contact</small>
+                  {selectedHospital.website && isSafeWebUrl(selectedHospital.website) ? (
+                    <a href={selectedHospital.website.startsWith("http") ? selectedHospital.website : `https://${selectedHospital.website}`} target="_blank" rel="noopener noreferrer">
+                      Official website
+                    </a>
+                  ) : (
+                    <strong>Phone, email, and website contact details are not available.</strong>
+                  )}
+                  {selectedHospital.address && <p className="hu-meta">{selectedHospital.address}</p>}
+                </div>
               </div>
             </section>
 
@@ -2507,7 +2852,65 @@ export default function HospitalUser() {
                         )}
                       </div>
                       {departments.length ? (
-                        <p className="hu-meta">{departments.length} active departments available.</p>
+                        <div className="hu-list-grid hu-department-grid">
+                          {departments.map((department) => {
+                            const departmentDoctors = doctors.filter((doctor) => doctor.department_id === department.id);
+                            const expanded = expandedDepartmentId === department.id;
+                            return (
+                              <article className="hu-list-card hu-department-card" key={department.id}>
+                                <div className="hu-department-card-content">
+                                  <span className="hu-department-icon"><Building2 size={20} /></span>
+                                  <h3>{department.name}</h3>
+                                  {department.specialty && <span className="hu-specialty-badge"><Activity size={13} /> {department.specialty}</span>}
+                                  <p>{department.description || "No description available."}</p>
+                                  <p className="hu-department-count">{departmentDoctors.length} active doctors</p>
+                                  <button
+                                    type="button"
+                                    className="hu-department-action"
+                                    aria-expanded={expanded}
+                                    onClick={() => setExpandedDepartmentId((current) => current === department.id ? "" : department.id)}
+                                  >
+                                    {expanded ? "Hide doctors and schedules" : "View doctors and schedules"}
+                                    <ChevronDown size={14} />
+                                  </button>
+                                  {expanded && (
+                                    <div className="hu-department-expanded">
+                                      {departmentDoctors.length ? departmentDoctors.map((doctor) => {
+                                        const doctorScheduleList = schedules.filter((schedule) => schedule.doctor_id === doctor.id);
+                                        return (
+                                          <article className="hu-department-doctor" key={doctor.id}>
+                                            <h4>{doctor.name || "Doctor name not available"}</h4>
+                                            <p>{doctor.specialty || department.name} · {doctor.qualification || "Qualification not available"}</p>
+                                            <p>Experience: {formatExperience(doctor.experience)} · Fee: {formatFee(doctor.fee)}</p>
+                                            {doctorScheduleList.length ? (
+                                              <ul>
+                                                {doctorScheduleList.map((schedule) => (
+                                                  <li key={schedule.id}>
+                                                    {schedule.date
+                                                      ? `${formatAppointmentDate(schedule.date)} · `
+                                                      : `${DAYS[schedule.day] || "Day not specified"} · `}
+                                                    {formatAppointmentTime(schedule.start)} – {formatAppointmentTime(schedule.end)} IST
+                                                    {Number.isFinite(schedule.duration) && schedule.duration > 0 ? ` · ${schedule.duration} min schedule duration` : ""}
+                                                    {schedule.mode ? ` · ${schedule.mode}` : ""}
+                                                  </li>
+                                                ))}
+                                              </ul>
+                                            ) : (
+                                              <p>No schedule was returned for this active doctor.</p>
+                                            )}
+                                            <button type="button" className="hu-btn secondary" onClick={() => { setSelectedDoctor(doctor); openBooking(false); }}>
+                                              Review booking details
+                                            </button>
+                                          </article>
+                                        );
+                                      }) : <p className="hu-meta">No active doctors are available in this department.</p>}
+                                    </div>
+                                  )}
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
                       ) : (
                         <p className="hu-meta">No active departments are available.</p>
                       )}
@@ -2585,6 +2988,91 @@ export default function HospitalUser() {
               </div>
             </div>
 
+            <section className="hu-section" aria-labelledby="hu-popular-departments">
+              <div className="hu-section-heading">
+                <div>
+                  <h2 className="hu-section-title" id="hu-popular-departments"><Activity size={20} /> Popular Departments</h2>
+                  <p className="hu-meta">Based on active departments returned for approved hospitals.</p>
+                </div>
+                {departmentFilter && (
+                  <button type="button" className="hu-btn secondary" onClick={() => setDepartmentFilter("")}>
+                    Clear department filter
+                  </button>
+                )}
+              </div>
+              {loading || departmentCatalogLoading ? (
+                <p className="hu-meta" role="status">Loading active departments…</p>
+              ) : error ? (
+                <p className="hu-error" role="alert">Department availability could not be determined because the hospital directory failed to load.</p>
+              ) : departmentCatalogError ? (
+                <div className="hu-error" role="alert">
+                  <p>Unable to load department data: {departmentCatalogError}</p>
+                  <button type="button" className="hu-btn secondary" onClick={() => void loadHospitals()}>
+                    <RefreshCw size={15} /> Retry
+                  </button>
+                </div>
+              ) : popularDepartments.length ? (
+                <div className="hu-filter-chips">
+                  {popularDepartments.map((department) => (
+                    <button
+                      type="button"
+                      key={department.name}
+                      className={`hu-filter-chip${departmentFilter === department.name ? " active" : ""}`}
+                      aria-pressed={departmentFilter === department.name}
+                      onClick={() => setDepartmentFilter((current) => current === department.name ? "" : department.name)}
+                    >
+                      {department.name}
+                      <span className="hu-filter-chip-count">{department.hospitalCount}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="hu-meta">No active departments were returned for approved hospitals.</p>
+              )}
+            </section>
+
+            <section className="hu-section" aria-labelledby="hu-nearby-hospitals">
+              <div className="hu-section-heading">
+                <div>
+                  <h2 className="hu-section-title" id="hu-nearby-hospitals"><MapPin size={20} /> Nearby Hospitals</h2>
+                  <p className="hu-meta">
+                    {profileLocality
+                      ? `Hospitals matching your saved ${userProfile?.city?.trim() ? "city" : "district"}: ${profileLocality}.`
+                      : "Nearby results require a city or district in your saved profile."}
+                  </p>
+                </div>
+              </div>
+              {loading || patientProfileLoading ? (
+                <p className="hu-meta" role="status">Loading approved hospitals and profile locality…</p>
+              ) : error ? (
+                <p className="hu-error" role="alert">Nearby hospitals could not be determined because the hospital directory failed to load.</p>
+              ) : profileLocality && nearbyHospitals.length ? (
+                <div className="hu-grid">
+                  {nearbyHospitals.slice(0, 4).map((hospital) => (
+                    <article className="hu-card" key={hospital.id}>
+                      {hospital.photo_url
+                        ? <img className="hu-card-image" src={hospital.photo_url} alt={hospital.name} loading="lazy" decoding="async" />
+                        : <div className="hu-image-placeholder"><HospitalIcon size={42} /></div>}
+                      <div className="hu-card-body">
+                        <span className="hu-type">{hospital.type || "Hospital"}</span>
+                        <h3>{hospital.name}</h3>
+                        <p className="hu-meta"><MapPin size={15} />{[hospital.city, hospital.district, hospital.state].filter(Boolean).join(", ") || "Location not specified"}</p>
+                        <button type="button" className="hu-btn secondary hu-full" onClick={() => navigate(`/clinics/hospitals/${hospital.id}`)}>
+                          View Details <ChevronRight size={16} />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="hu-meta">
+                  {profileLocality
+                    ? "No approved hospital has a matching city or district. Exact locality matching is used; distance is not calculated."
+                    : "No nearby claim is made because profile locality is not available."}
+                </p>
+              )}
+            </section>
+
             <div className="hu-toolbar">
               <div>
                 <h2>Explore Hospitals</h2>
@@ -2621,7 +3109,13 @@ export default function HospitalUser() {
                 {filteredHospitals.map((hospital) => (
                   <article className="hu-card" key={hospital.id}>
                     {hospital.photo_url ? (
-                      <img className="hu-card-image" src={hospital.photo_url} alt={hospital.name} />
+                      <img
+                        className="hu-card-image"
+                        src={hospital.photo_url}
+                        alt={hospital.name}
+                        loading="lazy"
+                        decoding="async"
+                      />
                     ) : (
                       <div className="hu-image-placeholder"><HospitalIcon size={54} /></div>
                     )}

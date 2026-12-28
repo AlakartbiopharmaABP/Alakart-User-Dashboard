@@ -128,6 +128,34 @@ export async function getHospitalDepartments(
   return (data ?? []) as HospitalDepartment[];
 }
 
+export async function getHospitalDepartmentsForHospitals(
+  hospitalIds: string[]
+): Promise<HospitalDepartment[]> {
+  const uniqueHospitalIds = [...new Set(hospitalIds.filter(Boolean))];
+  if (uniqueHospitalIds.length === 0) return [];
+
+  const { data, error } = await supabase
+    .from("hospital_departments")
+    .select(`
+      id,
+      hospital_id,
+      name,
+      specialty,
+      description,
+      active
+    `)
+    .in("hospital_id", uniqueHospitalIds)
+    .eq("active", 1)
+    .order("name");
+
+  if (error) {
+    console.error("Hospital directory departments fetch error:", error);
+    throw error;
+  }
+
+  return (data ?? []) as HospitalDepartment[];
+}
+
 // 3. Active hospital doctors
 export async function getHospitalDoctors(
   hospitalId: string
