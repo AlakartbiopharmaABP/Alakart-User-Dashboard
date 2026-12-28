@@ -1,14 +1,10 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Info, ShieldCheck } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { supabase } from "../lib/supabase";
-
-type PrivacyPolicy = {
-  id: string;
-  title: string;
-  content: string;
-  sort_order: number | null;
-};
+import {
+  getActivePrivacyPolicies,
+  type PrivacyPolicy,
+} from "../services/privacyPolicyService";
 
 export default function PrivacyData() {
   const navigate = useNavigate();
@@ -33,14 +29,8 @@ export default function PrivacyData() {
       setError("");
 
       try {
-        const { data, error: queryError } = await supabase
-          .from("privacy_policies")
-          .select("*")
-          .eq("is_active", true)
-          .order("sort_order", { ascending: false });
-
-        if (queryError) throw queryError;
-        if (isCurrent) setPolicies(data ?? []);
+        const activePolicies = await getActivePrivacyPolicies();
+        if (isCurrent) setPolicies(activePolicies);
       } catch (loadError) {
         if (!isCurrent) return;
         console.error("Privacy policies fetch error:", loadError);

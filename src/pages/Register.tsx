@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,6 +20,7 @@ import {
   getGeoMandals,
   getGeoStates,
 } from "../services/geoLocationService";
+import LanguagePicker from "../components/LanguagePicker";
 
 type RegistrationField =
   | "fullName"
@@ -75,31 +78,32 @@ function getAgeFromDateOfBirth(dateOfBirth: string) {
   return age;
 }
 
-function getDateOfBirthError(dateOfBirth: string) {
-  if (!dateOfBirth) return "Please enter your date of birth.";
+function getDateOfBirthError(dateOfBirth: string, t: TFunction) {
+  if (!dateOfBirth) return t("auth.dateRequired");
   if (dateOfBirth > getTodayDateString()) {
-    return "Date of birth cannot be in the future.";
+    return t("auth.dateFuture");
   }
 
   const age = getAgeFromDateOfBirth(dateOfBirth);
-  if (age === null) return "Please enter a valid date of birth.";
+  if (age === null) return t("auth.dateInvalid");
   if (age < 1 || age > 120) {
-    return "Your age must be between 1 and 120 years.";
+    return t("auth.ageRange");
   }
   return "";
 }
 
-function getEmailError(email: string) {
+function getEmailError(email: string, t: TFunction) {
   const cleanEmail = email.trim();
-  if (!cleanEmail) return "Please enter your email address.";
+  if (!cleanEmail) return t("auth.emailRequired");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
-    return "Please enter a valid email address.";
+    return t("auth.emailInvalid");
   }
   return "";
 }
 
 export default function Register() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -318,33 +322,33 @@ export default function Register() {
     const nextFieldErrors: Partial<Record<RegistrationField, string>> = {};
 
     if (!fullName.trim()) {
-      nextFieldErrors.fullName = "Please enter your full name.";
+      nextFieldErrors.fullName = t("auth.enterFullName");
     }
     if (!state) {
-      nextFieldErrors.state = "Please select your State / Union Territory.";
+      nextFieldErrors.state = t("auth.selectStateError");
     }
     if (!district) {
-      nextFieldErrors.district = "Please select your district.";
+      nextFieldErrors.district = t("auth.selectDistrictError");
     }
     if (!gender) {
-      nextFieldErrors.gender = "Please select your gender.";
+      nextFieldErrors.gender = t("auth.selectGenderError");
     }
-    const dateOfBirthError = getDateOfBirthError(dateOfBirth);
+    const dateOfBirthError = getDateOfBirthError(dateOfBirth, t);
     if (dateOfBirthError) {
       nextFieldErrors.dateOfBirth = dateOfBirthError;
     }
     if (!/^\d{10}$/.test(phone)) {
-      nextFieldErrors.phone = "Enter exactly 10 digits using numbers only.";
+      nextFieldErrors.phone = t("auth.phoneInvalid");
     }
-    const emailError = getEmailError(email);
+    const emailError = getEmailError(email, t);
     if (emailError) {
       nextFieldErrors.email = emailError;
     }
     if (password.length < 6) {
-      nextFieldErrors.password = "Password must be at least 6 characters.";
+      nextFieldErrors.password = t("auth.passwordLength");
     }
     if (password !== confirmPassword) {
-      nextFieldErrors.confirmPassword = "Passwords do not match.";
+      nextFieldErrors.confirmPassword = t("auth.passwordMismatch");
     }
 
     setFieldErrors(nextFieldErrors);
@@ -375,8 +379,13 @@ export default function Register() {
     } catch (err) {
       setError(
         err instanceof Error
-          ? err.message
-          : "Registration failed. Please try again."
+          ? err.message.toLowerCase().includes("already registered") ||
+            err.message.toLowerCase().includes("already exists")
+            ? t("auth.emailAlreadyRegistered")
+            : err.message.toLowerCase().includes("password")
+              ? t("auth.passwordLength")
+              : t("auth.registrationFailed")
+          : t("auth.registrationFailed")
       );
     } finally {
       setLoading(false);
@@ -407,6 +416,13 @@ export default function Register() {
           align-items: center;
           justify-content: center;
           text-align: center;
+        }
+
+        .register-language-picker {
+          position: absolute;
+          top: 0;
+          right: 0;
+          z-index: 2;
         }
 
         .register-back {
@@ -833,28 +849,31 @@ export default function Register() {
       `}</style>
       <div className="register-shell">
         <header className="register-header">
+          <div className="register-language-picker">
+            <LanguagePicker />
+          </div>
           <button
             className="register-back"
             type="button"
-            aria-label="Go back"
+            aria-label={t("auth.back")}
             onClick={() => navigate(-1)}
           >
             <ArrowLeft size={24} strokeWidth={2.2} />
           </button>
           <div className="register-heading">
-            <h1>Create Account</h1>
-            <p>Join us for a personalized wellness journey</p>
+            <h1>{t("auth.createAccountTitle")}</h1>
+            <p>{t("auth.joinWellness")}</p>
           </div>
         </header>
 
-        <div className="register-progress" aria-label="Registration step 1: Profile">
+        <div className="register-progress" aria-label={t("auth.registrationStep")}>
           <span />
-          <p>PROFILE</p>
+          <p>{t("auth.profile")}</p>
         </div>
 
         <form className="register-card" onSubmit={handleRegister} noValidate>
           <div className="register-field">
-            <label htmlFor="register-name">Full Name <span>*</span></label>
+            <label htmlFor="register-name">{t("auth.fullName")} <span>*</span></label>
             <div className="register-input-wrap">
               <UserRound aria-hidden="true" />
               <input
@@ -871,7 +890,7 @@ export default function Register() {
                       : current.fullName,
                   }));
                 }}
-                placeholder="Enter your full name"
+                placeholder={t("auth.fullNamePlaceholder")}
                 required
                 disabled={loading}
                 aria-invalid={Boolean(fieldErrors.fullName)}
@@ -887,7 +906,7 @@ export default function Register() {
 
           <div className="register-field-row">
             <div className="register-field register-age-field">
-              <label htmlFor="register-date-of-birth">Date of Birth <span>*</span></label>
+              <label htmlFor="register-date-of-birth">{t("auth.dateOfBirth")} <span>*</span></label>
               <div className="register-input-wrap">
                 <input
                   id="register-date-of-birth"
@@ -899,7 +918,7 @@ export default function Register() {
                     setFieldErrors((current) => ({
                       ...current,
                       dateOfBirth: e.target.value
-                        ? getDateOfBirthError(e.target.value) || undefined
+                        ? getDateOfBirthError(e.target.value, t) || undefined
                         : current.dateOfBirth,
                     }));
                   }}
@@ -909,10 +928,10 @@ export default function Register() {
                   aria-describedby={fieldErrors.dateOfBirth ? "register-date-of-birth-error" : undefined}
                 />
               </div>
-              {!getDateOfBirthError(dateOfBirth) &&
+              {!getDateOfBirthError(dateOfBirth, t) &&
                 getAgeFromDateOfBirth(dateOfBirth) !== null && (
                 <p className="register-age-readout" role="status">
-                  Age: {getAgeFromDateOfBirth(dateOfBirth)} years
+                  {t("auth.ageYears", { age: getAgeFromDateOfBirth(dateOfBirth) })}
                 </p>
               )}
               {fieldErrors.dateOfBirth && (
@@ -927,7 +946,7 @@ export default function Register() {
             </div>
 
             <div className="register-field register-state-field">
-              <label htmlFor="register-state">State / Union Territory <span>*</span></label>
+              <label htmlFor="register-state">{t("auth.stateUnionTerritory")} <span>*</span></label>
               <div className="register-input-wrap register-select-wrap">
                 <select
                   id="register-state"
@@ -939,7 +958,7 @@ export default function Register() {
                   aria-describedby={fieldErrors.state ? "register-state-error" : undefined}
                 >
                   <option value="">
-                    {geographyLoading.states ? "Loading states..." : "Select your state"}
+                    {geographyLoading.states ? t("auth.loadingStates") : t("auth.selectState")}
                   </option>
                   {states.map((item) => (
                     <option key={item} value={item}>{item}</option>
@@ -948,7 +967,7 @@ export default function Register() {
                 <ChevronDown aria-hidden="true" />
               </div>
               {geographyLoading.states && (
-                <p className="register-age-readout" role="status">Loading states...</p>
+                <p className="register-age-readout" role="status">{t("auth.loadingStates")}</p>
               )}
               {geographyErrors.states && (
                 <p className="register-field-error" role="alert">
@@ -964,7 +983,7 @@ export default function Register() {
           </div>
 
           <div className="register-field">
-            <label htmlFor="register-district">District <span>*</span></label>
+            <label htmlFor="register-district">{t("auth.district")} <span>*</span></label>
             <div className="register-input-wrap register-select-wrap">
               <select
                 id="register-district"
@@ -979,10 +998,10 @@ export default function Register() {
               >
                 <option value="">
                   {geographyLoading.districts
-                    ? "Loading districts..."
+                    ? t("auth.loadingDistricts")
                     : state
-                      ? "Select your district"
-                      : "Select a state first"}
+                      ? t("auth.selectDistrict")
+                      : t("auth.selectStateFirst")}
                 </option>
                 {districts.map((item) => (
                   <option key={item} value={item}>{item}</option>
@@ -991,7 +1010,7 @@ export default function Register() {
               <ChevronDown aria-hidden="true" />
             </div>
             {geographyLoading.districts && (
-              <p className="register-age-readout" role="status">Loading districts...</p>
+              <p className="register-age-readout" role="status">{t("auth.loadingDistricts")}</p>
             )}
             {geographyErrors.districts && (
               <p className="register-field-error" role="alert">
@@ -1010,7 +1029,7 @@ export default function Register() {
           </div>
 
           <div className="register-field">
-            <label htmlFor="register-mandal">Mandal <span>(Optional)</span></label>
+            <label htmlFor="register-mandal">{t("auth.mandal")} <span>({t("auth.optional")})</span></label>
             <div className="register-input-wrap register-select-wrap">
               <select
                 id="register-mandal"
@@ -1020,10 +1039,10 @@ export default function Register() {
               >
                 <option value="">
                   {geographyLoading.mandals
-                    ? "Loading mandals..."
+                    ? t("auth.loadingMandals")
                     : district
-                      ? "Select a mandal (optional)"
-                      : "Select a district first"}
+                      ? t("auth.selectMandalOptional")
+                      : t("auth.selectDistrictFirst")}
                 </option>
                 {mandals.map((item) => (
                   <option key={item} value={item}>{item}</option>
@@ -1032,7 +1051,7 @@ export default function Register() {
               <ChevronDown aria-hidden="true" />
             </div>
             {geographyLoading.mandals && (
-              <p className="register-age-readout" role="status">Loading mandals...</p>
+              <p className="register-age-readout" role="status">{t("auth.loadingMandals")}</p>
             )}
             {geographyErrors.mandals && (
               <p className="register-field-error" role="alert">
@@ -1043,7 +1062,7 @@ export default function Register() {
 
           <div className="register-field">
             <label htmlFor="register-gram-panchayat">
-              Grama Panchayat <span>(Optional)</span>
+              {t("auth.gramaPanchayat")} <span>({t("auth.optional")})</span>
             </label>
             <div className="register-input-wrap register-select-wrap">
               <select
@@ -1054,10 +1073,10 @@ export default function Register() {
               >
                 <option value="">
                   {geographyLoading.gramPanchayats
-                    ? "Loading gram panchayats..."
+                    ? t("auth.loadingGramPanchayats")
                     : mandal
-                      ? "Select a gram panchayat (optional)"
-                      : "Select a mandal first"}
+                      ? t("auth.selectGramPanchayatOptional")
+                      : t("auth.selectMandalFirst")}
                 </option>
                 {gramPanchayats.map((item) => (
                   <option key={item} value={item}>{item}</option>
@@ -1067,7 +1086,7 @@ export default function Register() {
             </div>
             {geographyLoading.gramPanchayats && (
               <p className="register-age-readout" role="status">
-                Loading gram panchayats...
+                {t("auth.loadingGramPanchayats")}
               </p>
             )}
             {geographyErrors.gramPanchayats && (
@@ -1078,7 +1097,7 @@ export default function Register() {
           </div>
 
           <div className="register-field">
-            <label htmlFor="register-phone">Phone Number <span>*</span></label>
+            <label htmlFor="register-phone">{t("auth.phoneNumber")} <span>*</span></label>
             <div className="register-input-wrap register-phone-wrap">
               <span className="register-country-code" aria-hidden="true">
                 <span>🇮🇳</span> +91
@@ -1098,7 +1117,7 @@ export default function Register() {
                   }));
                 }}
                 inputMode="numeric"
-                placeholder="Phone Number"
+                placeholder={t("auth.phonePlaceholder")}
                 required
                 disabled={loading}
                 aria-invalid={Boolean(fieldErrors.phone)}
@@ -1113,7 +1132,7 @@ export default function Register() {
           </div>
 
           <div className="register-field">
-            <label htmlFor="register-email">Email Address <span>*</span></label>
+            <label htmlFor="register-email">{t("auth.emailAddress")} <span>*</span></label>
             <div className="register-input-wrap">
               <Mail aria-hidden="true" />
               <input
@@ -1126,10 +1145,10 @@ export default function Register() {
                   setEmail(e.target.value);
                   setFieldErrors((current) => ({
                     ...current,
-                    email: e.target.value ? getEmailError(e.target.value) || undefined : current.email,
+                    email: e.target.value ? getEmailError(e.target.value, t) || undefined : current.email,
                   }));
                 }}
-                placeholder="Enter your email"
+                placeholder={t("auth.emailPlaceholder")}
                 required
                 disabled={loading}
                 aria-invalid={Boolean(fieldErrors.email)}
@@ -1144,7 +1163,7 @@ export default function Register() {
           </div>
 
           <div className="register-field register-gender-field">
-            <label htmlFor="register-gender">Gender <span>*</span></label>
+            <label htmlFor="register-gender">{t("auth.gender")} <span>*</span></label>
             <div className="register-input-wrap register-select-wrap">
               <select
                 id="register-gender"
@@ -1161,11 +1180,11 @@ export default function Register() {
                 aria-invalid={Boolean(fieldErrors.gender)}
                 aria-describedby={fieldErrors.gender ? "register-gender-error" : undefined}
               >
-                <option value="">Select your gender</option>
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-                <option value="other">Other</option>
-                <option value="prefer_not_to_say">Prefer not to say</option>
+                <option value="">{t("auth.selectGender")}</option>
+                <option value="male">{t("auth.male")}</option>
+                <option value="female">{t("auth.female")}</option>
+                <option value="other">{t("auth.other")}</option>
+                <option value="prefer_not_to_say">{t("auth.preferNotToSay")}</option>
               </select>
               <ChevronDown aria-hidden="true" />
             </div>
@@ -1177,7 +1196,7 @@ export default function Register() {
           </div>
 
           <div className="register-field">
-            <label htmlFor="register-password">Password <span>*</span></label>
+            <label htmlFor="register-password">{t("auth.password")} <span>*</span></label>
             <div className="register-input-wrap">
               <LockKeyhole aria-hidden="true" />
               <input
@@ -1193,11 +1212,11 @@ export default function Register() {
                       e.target.value.length >= 6 ? undefined : current.password,
                     confirmPassword:
                       confirmPassword && e.target.value !== confirmPassword
-                        ? "Passwords do not match."
+                        ? t("auth.passwordMismatch")
                         : undefined,
                   }));
                 }}
-                placeholder="Enter your password"
+                placeholder={t("auth.passwordPlaceholder")}
                 minLength={6}
                 required
                 disabled={loading}
@@ -1207,7 +1226,7 @@ export default function Register() {
               <button
                 className="register-visibility"
                 type="button"
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
                 onClick={() => setShowPassword((visible) => !visible)}
               >
                 {showPassword ? <EyeOff /> : <Eye />}
@@ -1221,7 +1240,7 @@ export default function Register() {
           </div>
 
           <div className="register-field">
-            <label htmlFor="register-confirm-password">Confirm Password <span>*</span></label>
+            <label htmlFor="register-confirm-password">{t("auth.confirmPassword")} <span>*</span></label>
             <div className="register-input-wrap">
               <Shield aria-hidden="true" />
               <input
@@ -1239,7 +1258,7 @@ export default function Register() {
                         : current.confirmPassword,
                   }));
                 }}
-                placeholder="Confirm your password"
+                placeholder={t("auth.confirmPasswordPlaceholder")}
                 minLength={6}
                 required
                 disabled={loading}
@@ -1253,7 +1272,7 @@ export default function Register() {
               <button
                 className="register-visibility"
                 type="button"
-                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                aria-label={showConfirmPassword ? t("auth.hidePassword") : t("auth.showPassword")}
                 onClick={() => setShowConfirmPassword((visible) => !visible)}
               >
                 {showConfirmPassword ? <EyeOff /> : <Eye />}
@@ -1274,11 +1293,11 @@ export default function Register() {
           {success && <div className="register-success" role="status">{success}</div>}
 
           <button className="register-submit" type="submit" disabled={loading}>
-            {loading ? "Creating Account..." : <>Create Account <ArrowRight aria-hidden="true" /></>}
+            {loading ? t("auth.registrationLoading") : <>{t("auth.createAccountTitle")} <ArrowRight aria-hidden="true" /></>}
           </button>
 
           <div className="register-login-link">
-            Already have an account? <Link to="/login">Sign In</Link>
+            {t("auth.alreadyHaveAccount")} <Link to="/login">{t("auth.signIn")}</Link>
           </div>
         </form>
 

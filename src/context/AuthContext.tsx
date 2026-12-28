@@ -31,6 +31,7 @@ type AuthContextValue = {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  isPasswordRecovery: boolean;
   doshaAssessmentStatus: DoshaAssessmentStatus;
   doshaAssessmentError: string;
   retryDoshaAssessmentStatus: () => void;
@@ -43,6 +44,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [doshaAssessmentState, setDoshaAssessmentState] = useState<{
     userId: string | null;
     status: DoshaAssessmentStatus;
@@ -80,8 +82,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!isMounted) return;
+      if (event === "PASSWORD_RECOVERY") {
+        setIsPasswordRecovery(Boolean(nextSession));
+      } else if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        setIsPasswordRecovery(false);
+      }
       const nextUserId = nextSession?.user.id ?? null;
       if (sessionUserId.current !== nextUserId) {
         sessionUserId.current = nextUserId;
@@ -190,6 +197,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: session?.user ?? null,
       isAuthenticated: Boolean(session?.user),
       isLoading,
+      isPasswordRecovery,
       doshaAssessmentStatus,
       doshaAssessmentError:
         doshaAssessmentState.userId === currentUserId
@@ -218,6 +226,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       session,
       isLoading,
+      isPasswordRecovery,
       doshaAssessmentStatus,
       doshaAssessmentState,
       currentUserId,

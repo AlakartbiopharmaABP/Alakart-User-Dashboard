@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import {
   AlertCircle,
   ArrowDown,
@@ -8,6 +14,7 @@ import {
   ExternalLink,
   LoaderCircle,
   MapPin,
+  RefreshCw,
   Search,
   ShieldCheck,
   Stethoscope,
@@ -15,10 +22,21 @@ import {
   X,
 } from "lucide-react";
 import mobileVanImage from "../assets/medihub-mobile-clinic.jpg";
+import { preloadHeroImage } from "../lib/preloadHeroImage";
 import { useAuth } from "../context/AuthContext";
 import { getUserProfile } from "../services/homeService";
 import {
+  getGeoDistricts,
+  getGeoGramPanchayats,
+  getGeoMandals,
+  getGeoStates,
+} from "../services/geoLocationService";
+import {
+  bookMobileCampAppointment,
+  getMyMobileCampAppointments,
   getScheduledMobileCamps,
+  type MobileCampAppointment,
+  type MobileCampAppointmentStatus,
   type MobileCamp,
 } from "../services/mobileCampReadService";
 
@@ -28,11 +46,21 @@ type AppointmentSlot = {
 };
 
 const requestedServices = [
-  "Blood Pressure (BP)",
-  "Sugar",
+  "BP Test",
+  "Sugar Test",
   "ECG",
   "General Consultation",
 ];
+const NO_MOBILE_CAMP_APPOINTMENTS: MobileCampAppointment[] = [];
+
+type GeographyLoadingState = {
+  states: boolean;
+  districts: boolean;
+  mandals: boolean;
+  gramPanchayats: boolean;
+};
+
+type GeographyErrors = Partial<Record<keyof GeographyLoadingState, string>>;
 
 function parseTime(value: string) {
   const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(value.trim());
@@ -85,6 +113,29 @@ function formatCampDate(value: string) {
       });
 }
 
+function normalizeLocation(value: string) {
+  return value.trim().toLocaleLowerCase("en");
+}
+
+function normalizeTimeSlot(value: string) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  return match
+    ? `${match[1].padStart(2, "0")}:${match[2]}`
+    : value.trim();
+}
+
+function getErrorCode(error: unknown): string | null {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string"
+  ) {
+    return error.code;
+  }
+  return null;
+}
+
 function EmptyState({
   title,
   description,
@@ -103,11 +154,296 @@ function EmptyState({
   );
 }
 
+export function MobileCampAppointments() {
+  const { user } = useAuth();
+  const [result, setResult] = useState<{
+    userId: string;
+    reloadKey: number;
+    appointments: MobileCampAppointment[];
+    error: string;
+  } | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let isCurrent = true;
+    const userId = user?.id;
+    if (!userId) return () => {
+      isCurrent = false;
+    };
+
+    getMyMobileCampAppointments()
+      .then((appointments) => {
+        if (isCurrent) {
+          setResult({
+            userId,
+            reloadKey,
+            appointments,
+            error: "",
+          });
+        }
+      })
+      .catch((fetchError: unknown) => {
+        if (!isCurrent) return;
+        console.error("Mobile camp appointments lookup failed:", fetchError);
+        setResult({
+          userId,
+          reloadKey,
+          appointments: [],
+          error:
+            fetchError instanceof Error
+              ? fetchError.message
+              : "Unable to load your mobile camp appointments.",
+        });
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [user?.id, reloadKey]);
+
+  const currentResult =
+    result && result.userId === user?.id && result.reloadKey === reloadKey
+      ? result
+      : null;
+  const isLoading = Boolean(user?.id) && !currentResult;
+  const error = currentResult?.error ?? "";
+  const appointments =
+    currentResult?.appointments ?? NO_MOBILE_CAMP_APPOINTMENTS;
+
+  return (
+    <>
+      <style>{`
+        .mc-appointments-loading,
+        .mc-appointments-empty,
+        .mc-appointments-error {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 18px;
+          border: 1px solid #e1ebe4;
+          border-radius: 14px;
+          background: #fbfdfb;
+          color: #53675a;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+
+        .mc-appointments-error {
+          justify-content: space-between;
+          border-color: #f0c8c4;
+          background: #fff8f7;
+          color: #8c3730;
+        }
+
+        .mc-appointments-error button {
+          display: inline-flex;
+          min-height: 38px;
+          align-items: center;
+          gap: 7px;
+          padding: 0 12px;
+          border: 1px solid #e4c2bd;
+          border-radius: 9px;
+          background: #fff;
+          color: #783b35;
+          cursor: pointer;
+          font: inherit;
+          font-weight: 700;
+        }
+
+        .mc-appointment-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px;
+        }
+
+        .mc-appointment-card {
+          min-width: 0;
+          padding: 17px;
+          border: 1px solid #e1ebe4;
+          border-radius: 15px;
+          background: #fff;
+        }
+
+        .mc-appointment-card-header {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 12px;
+        }
+
+        .mc-appointment-card h3 {
+          margin: 0;
+          color: #214832;
+          font-size: 16px;
+          line-height: 1.4;
+        }
+
+        .mc-appointment-status {
+          flex: 0 0 auto;
+          padding: 5px 9px;
+          border-radius: 999px;
+          background: #edf4ee;
+          color: #286343;
+          font-size: 11px;
+          font-weight: 750;
+          text-transform: capitalize;
+        }
+
+        .mc-appointment-facts {
+          display: grid;
+          gap: 8px;
+          color: #617267;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .mc-appointment-fact {
+          display: flex;
+          align-items: flex-start;
+          gap: 8px;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .mc-appointment-fact svg {
+          flex: 0 0 auto;
+          margin-top: 1px;
+          color: #39734e;
+        }
+
+        .mc-appointment-services {
+          margin: 12px 0 0;
+          padding-top: 11px;
+          border-top: 1px solid #edf1ee;
+          color: #53675a;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        @media (max-width: 680px) {
+          .mc-appointment-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+
+        @media (max-width: 480px) {
+          .mc-appointments-error {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+        }
+      `}</style>
+
+      {isLoading ? (
+        <div className="mc-appointments-loading" role="status">
+          <LoaderCircle size={18} aria-hidden="true" />
+          Loading your mobile camp appointments…
+        </div>
+      ) : error ? (
+        <div className="mc-appointments-error" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((key) => key + 1)}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            Try again
+          </button>
+        </div>
+      ) : !user?.id ? (
+        <div className="mc-appointments-empty">
+          Sign in to view your mobile camp appointments.
+        </div>
+      ) : appointments.length === 0 ? (
+        <div className="mc-appointments-empty">
+          You have not booked any mobile camp appointments yet.
+        </div>
+      ) : (
+        <div className="mc-appointment-grid">
+          {appointments.map((appointment) => {
+            const camp = appointment.camp;
+            return (
+              <article className="mc-appointment-card" key={appointment.id}>
+                <header className="mc-appointment-card-header">
+                  <h3>{camp?.areaName || "Mobile camp"}</h3>
+                  <span className="mc-appointment-status">
+                    {appointment.status
+                      .replace(/[_-]+/g, " ")
+                      .toLocaleLowerCase("en")}
+                  </span>
+                </header>
+                <div className="mc-appointment-facts">
+                  <div className="mc-appointment-fact">
+                    <CalendarDays size={15} aria-hidden="true" />
+                    {camp
+                      ? formatCampDate(camp.scheduledDate)
+                      : "Camp date unavailable"}
+                  </div>
+                  <div className="mc-appointment-fact">
+                    <MapPin size={15} aria-hidden="true" />
+                    {camp
+                      ? [
+                          camp.areaName,
+                          camp.district,
+                          camp.state,
+                        ]
+                          .filter(Boolean)
+                          .join(", ") || "Location unavailable"
+                      : "Camp location unavailable"}
+                  </div>
+                  <div className="mc-appointment-fact">
+                    <Truck size={15} aria-hidden="true" />
+                    {camp
+                      ? [
+                          camp.vanName,
+                          camp.registrationNumber,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "Van details unavailable"
+                      : "Van details unavailable"}
+                  </div>
+                  <div className="mc-appointment-fact">
+                    <Clock3 size={15} aria-hidden="true" />
+                    Selected time: {formatCampTime(appointment.timeSlot)}
+                  </div>
+                </div>
+                <p className="mc-appointment-services">
+                  Tests/services:{" "}
+                  {appointment.testsRequested.length
+                    ? appointment.testsRequested.join(", ")
+                    : "None selected"}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function MobileClinicsExperience() {
+  preloadHeroImage(mobileVanImage);
   const { user } = useAuth();
   const [search, setSearch] = useState("");
   const [stateFilter, setStateFilter] = useState("");
   const [districtFilter, setDistrictFilter] = useState("");
+  const [mandalFilter, setMandalFilter] = useState("");
+  const [gramPanchayatFilter, setGramPanchayatFilter] = useState("");
+  const [states, setStates] = useState<string[]>([]);
+  const [districts, setDistricts] = useState<string[]>([]);
+  const [mandals, setMandals] = useState<string[]>([]);
+  const [gramPanchayats, setGramPanchayats] = useState<string[]>([]);
+  const [geographyLoading, setGeographyLoading] =
+    useState<GeographyLoadingState>({
+      states: true,
+      districts: false,
+      mandals: false,
+      gramPanchayats: false,
+    });
+  const [geographyErrors, setGeographyErrors] = useState<GeographyErrors>({});
+  const [geographyReloadKey, setGeographyReloadKey] = useState(0);
   const [profileState, setProfileState] = useState("");
   const [profileDistrict, setProfileDistrict] = useState("");
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
@@ -121,6 +457,19 @@ export default function MobileClinicsExperience() {
   const [isCampDetailsOpen, setIsCampDetailsOpen] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState("");
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
+  const [appointmentsResult, setAppointmentsResult] = useState<{
+    userId: string;
+    reloadKey: number;
+    appointments: MobileCampAppointment[];
+    error: string;
+  } | null>(null);
+  const [appointmentsReloadKey, setAppointmentsReloadKey] = useState(0);
+  const [isBooking, setIsBooking] = useState(false);
+  const [isBookingConfirmationOpen, setIsBookingConfirmationOpen] =
+    useState(false);
+  const [bookingError, setBookingError] = useState("");
+  const [bookingMessage, setBookingMessage] = useState("");
+  const bookingInFlight = useRef(false);
 
   useEffect(() => {
     let isCurrent = true;
@@ -130,6 +479,8 @@ export default function MobileClinicsExperience() {
       setProfileDistrict("");
       setStateFilter("");
       setDistrictFilter("");
+      setMandalFilter("");
+      setGramPanchayatFilter("");
       setIsLoadingProfile(false);
       setProfileError("");
       return () => {
@@ -147,8 +498,7 @@ export default function MobileClinicsExperience() {
         const district = profile?.district?.trim() ?? "";
         setProfileState(state);
         setProfileDistrict(district);
-        setStateFilter(state);
-        setDistrictFilter(district);
+        setStateFilter((current) => current || state);
       })
       .catch((error: unknown) => {
         if (!isCurrent) return;
@@ -165,14 +515,181 @@ export default function MobileClinicsExperience() {
   }, [user?.id]);
 
   useEffect(() => {
-    if (isLoadingProfile) return;
+    let isCurrent = true;
+    setGeographyLoading((current) => ({ ...current, states: true }));
+    setGeographyErrors((current) => ({ ...current, states: undefined }));
 
+    getGeoStates()
+      .then((values) => {
+        if (isCurrent) setStates(values);
+      })
+      .catch((error: unknown) => {
+        if (!isCurrent) return;
+        console.error("Mobile clinics state lookup failed:", error);
+        setGeographyErrors((current) => ({
+          ...current,
+          states:
+            error instanceof Error
+              ? error.message
+              : "Unable to load states. Please try again.",
+        }));
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setGeographyLoading((current) => ({ ...current, states: false }));
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [geographyReloadKey]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    if (!stateFilter) {
+      setDistricts([]);
+      setGeographyLoading((current) => ({ ...current, districts: false }));
+      return () => {
+        isCurrent = false;
+      };
+    }
+
+    setDistricts([]);
+    setGeographyLoading((current) => ({ ...current, districts: true }));
+    setGeographyErrors((current) => ({ ...current, districts: undefined }));
+    getGeoDistricts(stateFilter)
+      .then((values) => {
+        if (!isCurrent) return;
+        setDistricts(values);
+        setDistrictFilter((current) => {
+          if (!current) return "";
+          return (
+            values.find(
+              (value) => normalizeLocation(value) === normalizeLocation(current),
+            ) ?? ""
+          );
+        });
+      })
+      .catch((error: unknown) => {
+        if (!isCurrent) return;
+        console.error("Mobile clinics district lookup failed:", error);
+        setGeographyErrors((current) => ({
+          ...current,
+          districts:
+            error instanceof Error
+              ? error.message
+              : "Unable to load districts. Please try again.",
+        }));
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setGeographyLoading((current) => ({ ...current, districts: false }));
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [stateFilter, geographyReloadKey]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    if (!stateFilter || !districtFilter) {
+      setMandals([]);
+      setGeographyLoading((current) => ({ ...current, mandals: false }));
+      return () => {
+        isCurrent = false;
+      };
+    }
+
+    setMandals([]);
+    setGeographyLoading((current) => ({ ...current, mandals: true }));
+    setGeographyErrors((current) => ({ ...current, mandals: undefined }));
+    getGeoMandals(stateFilter, districtFilter)
+      .then((values) => {
+        if (isCurrent) setMandals(values);
+      })
+      .catch((error: unknown) => {
+        if (!isCurrent) return;
+        console.error("Mobile clinics mandal lookup failed:", error);
+        setGeographyErrors((current) => ({
+          ...current,
+          mandals:
+            error instanceof Error
+              ? error.message
+              : "Unable to load mandals. Please try again.",
+        }));
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setGeographyLoading((current) => ({ ...current, mandals: false }));
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [stateFilter, districtFilter, geographyReloadKey]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    if (!stateFilter || !districtFilter || !mandalFilter) {
+      setGramPanchayats([]);
+      setGeographyLoading((current) => ({
+        ...current,
+        gramPanchayats: false,
+      }));
+      return () => {
+        isCurrent = false;
+      };
+    }
+
+    setGramPanchayats([]);
+    setGeographyLoading((current) => ({
+      ...current,
+      gramPanchayats: true,
+    }));
+    setGeographyErrors((current) => ({
+      ...current,
+      gramPanchayats: undefined,
+    }));
+    getGeoGramPanchayats(stateFilter, districtFilter, mandalFilter)
+      .then((values) => {
+        if (isCurrent) setGramPanchayats(values);
+      })
+      .catch((error: unknown) => {
+        if (!isCurrent) return;
+        console.error("Mobile clinics Gram Panchayat lookup failed:", error);
+        setGeographyErrors((current) => ({
+          ...current,
+          gramPanchayats:
+            error instanceof Error
+              ? error.message
+              : "Unable to load Gram Panchayats. Please try again.",
+        }));
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setGeographyLoading((current) => ({
+            ...current,
+            gramPanchayats: false,
+          }));
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [stateFilter, districtFilter, mandalFilter, geographyReloadKey]);
+
+  useEffect(() => {
     let isCurrent = true;
     setIsLoadingCamps(true);
     setCampsError("");
     setVanDetailsError("");
 
-    getScheduledMobileCamps(profileState)
+    getScheduledMobileCamps()
       .then((result) => {
         if (!isCurrent) return;
         setCamps(result.camps);
@@ -195,32 +712,101 @@ export default function MobileClinicsExperience() {
     return () => {
       isCurrent = false;
     };
-  }, [isLoadingProfile, profileState, campReloadKey]);
+  }, [campReloadKey]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    const userId = user?.id;
+    if (!userId) return () => {
+      isCurrent = false;
+    };
+
+    getMyMobileCampAppointments()
+      .then((appointments) => {
+        if (isCurrent) {
+          setAppointmentsResult({
+            userId,
+            reloadKey: appointmentsReloadKey,
+            appointments,
+            error: "",
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!isCurrent) return;
+        console.error("Mobile camp appointments lookup failed:", error);
+        setAppointmentsResult({
+          userId,
+          reloadKey: appointmentsReloadKey,
+          appointments: [],
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to load your mobile camp appointments.",
+        });
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [user?.id, appointmentsReloadKey]);
+
+  const currentAppointmentsResult =
+    appointmentsResult &&
+    appointmentsResult.userId === user?.id &&
+    appointmentsResult.reloadKey === appointmentsReloadKey
+      ? appointmentsResult
+      : null;
+  const appointments =
+    currentAppointmentsResult?.appointments ?? NO_MOBILE_CAMP_APPOINTMENTS;
+  const isLoadingAppointments =
+    Boolean(user?.id) && !currentAppointmentsResult;
+  const appointmentsError =
+    currentAppointmentsResult?.error ??
+    (!user?.id ? "Sign in to view and book mobile camp appointments." : "");
 
   const filteredCamps = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const state = stateFilter.trim().toLowerCase();
-    const district = districtFilter.trim().toLowerCase();
     return camps.filter((camp) => {
       const matchesSearch =
         !query ||
-        `${camp.areaName} ${camp.district} ${camp.state}`.toLowerCase().includes(query);
+        `${camp.areaName} ${camp.district} ${camp.state} ${camp.vanName ?? ""}`
+          .toLowerCase()
+          .includes(query);
+      const areaName = normalizeLocation(camp.areaName);
       return (
         matchesSearch &&
-        (!state || camp.state.toLowerCase().includes(state)) &&
-        (!district || camp.district.toLowerCase().includes(district))
+        (!stateFilter ||
+          normalizeLocation(camp.state) === normalizeLocation(stateFilter)) &&
+        (!districtFilter ||
+          normalizeLocation(camp.district) === normalizeLocation(districtFilter)) &&
+        (!mandalFilter ||
+          areaName.includes(normalizeLocation(mandalFilter))) &&
+        (!gramPanchayatFilter ||
+          areaName.includes(normalizeLocation(gramPanchayatFilter)))
       );
     });
-  }, [search, stateFilter, districtFilter]);
-
-  const availableStates = useMemo(
-    () => [...new Set(camps.map((camp) => camp.state).filter(Boolean))].sort(),
-    [camps],
-  );
+  }, [
+    camps,
+    districtFilter,
+    gramPanchayatFilter,
+    mandalFilter,
+    search,
+    stateFilter,
+  ]);
 
   const slots = selectedCamp
     ? getAppointmentSlots(selectedCamp.startTime, selectedCamp.endTime)
     : [];
+  const knownBookedSlots = useMemo(
+    () =>
+      new Set(
+        appointments
+          .filter((appointment) => appointment.campId === selectedCamp?.id)
+          .map((appointment) => normalizeTimeSlot(appointment.timeSlot)),
+      ),
+    [appointments, selectedCamp?.id],
+  );
 
   function scrollToCamps() {
     document.getElementById("mobile-camps-list")?.scrollIntoView({
@@ -236,7 +822,45 @@ export default function MobileClinicsExperience() {
   function selectCamp(camp: MobileCamp) {
     setSelectedCamp(camp);
     setSelectedSlot("");
+    setSelectedServices([]);
+    setBookingError("");
+    setBookingMessage("");
     setIsCampDetailsOpen(true);
+  }
+
+  function resetCampSelection() {
+    setSelectedCamp(null);
+    setSelectedSlot("");
+    setSelectedServices([]);
+    setIsCampDetailsOpen(false);
+    setBookingError("");
+    setBookingMessage("");
+  }
+
+  function handleStateFilterChange(value: string) {
+    setStateFilter(value);
+    setDistrictFilter("");
+    setMandalFilter("");
+    setGramPanchayatFilter("");
+    resetCampSelection();
+  }
+
+  function handleDistrictFilterChange(value: string) {
+    setDistrictFilter(value);
+    setMandalFilter("");
+    setGramPanchayatFilter("");
+    resetCampSelection();
+  }
+
+  function handleMandalFilterChange(value: string) {
+    setMandalFilter(value);
+    setGramPanchayatFilter("");
+    resetCampSelection();
+  }
+
+  function handleGramPanchayatFilterChange(value: string) {
+    setGramPanchayatFilter(value);
+    resetCampSelection();
   }
 
   function scrollToBooking() {
@@ -257,6 +881,96 @@ export default function MobileClinicsExperience() {
         ? current.filter((item) => item !== service)
         : [...current, service],
     );
+  }
+
+  function validateAppointment(): boolean {
+    setBookingError("");
+    setBookingMessage("");
+
+    if (!user?.id) {
+      setBookingError("Sign in before booking a mobile camp appointment.");
+      return false;
+    }
+    if (!selectedCamp) {
+      setBookingError("Select an upcoming camp before confirming.");
+      return false;
+    }
+    if (!selectedSlot) {
+      setBookingError("Select a time slot before confirming.");
+      return false;
+    }
+    if (!profileState.trim() || !selectedCamp.state.trim()) {
+      setBookingError(
+        "Your profile state and the camp state are required to determine the existing booking status.",
+      );
+      return false;
+    }
+    if (isLoadingAppointments || appointmentsError) {
+      setBookingError(
+        "Your existing mobile camp appointments could not be verified. Reload them before booking.",
+      );
+      return false;
+    }
+    if (knownBookedSlots.has(normalizeTimeSlot(selectedSlot))) {
+      setBookingError("You already have an appointment for this camp time slot.");
+      return false;
+    }
+
+    return true;
+  }
+
+  function handleOpenBookingConfirmation() {
+    if (validateAppointment()) {
+      setIsBookingConfirmationOpen(true);
+    }
+  }
+
+  async function handleConfirmBooking() {
+    if (bookingInFlight.current || !validateAppointment()) return;
+
+    const camp = selectedCamp;
+    const timeSlot = selectedSlot;
+    if (!camp || !timeSlot) return;
+
+    const sameState =
+      normalizeLocation(profileState) === normalizeLocation(camp.state);
+    const status: MobileCampAppointmentStatus = sameState ? "approved" : "booked";
+    bookingInFlight.current = true;
+    setIsBooking(true);
+    try {
+      await bookMobileCampAppointment({
+        campId: camp.id,
+        timeSlot,
+        testsRequested: selectedServices,
+        status,
+      });
+      setBookingMessage(
+        status === "approved"
+          ? "Appointment created with status Approved."
+          : "Appointment created with status Booked. Check My Appointments for any status updates.",
+      );
+      setSelectedSlot("");
+      setSelectedServices([]);
+      setIsBookingConfirmationOpen(false);
+      setAppointmentsReloadKey((key) => key + 1);
+    } catch (error: unknown) {
+      if (getErrorCode(error) === "23505") {
+        setBookingError(
+          "This time slot has already been booked. Choose another slot.",
+        );
+        setAppointmentsReloadKey((key) => key + 1);
+      } else {
+        console.error("Mobile camp appointment booking failed:", error);
+        setBookingError(
+          error instanceof Error
+            ? error.message
+            : "Unable to book this mobile camp appointment. Please try again.",
+        );
+      }
+    } finally {
+      bookingInFlight.current = false;
+      setIsBooking(false);
+    }
   }
 
   return (
@@ -402,6 +1116,7 @@ export default function MobileClinicsExperience() {
 
         .mc-primary-button:focus-visible,
         .mc-filter-input:focus-visible,
+        .mc-filter-select:focus-visible,
         .mc-search-input:focus-visible,
         .mc-service-option input:focus-visible,
         .mc-slot-button:focus-visible,
@@ -500,7 +1215,7 @@ export default function MobileClinicsExperience() {
 
         .mc-discovery-tools {
           display: grid;
-          grid-template-columns: minmax(240px, 1.5fr) repeat(2, minmax(160px, .75fr));
+          grid-template-columns: minmax(220px, 1.4fr) repeat(4, minmax(130px, .75fr));
           gap: 12px;
           margin-bottom: 18px;
           padding: 14px;
@@ -508,6 +1223,13 @@ export default function MobileClinicsExperience() {
           border-radius: 17px;
           background: #fff;
           box-shadow: 0 5px 18px rgba(24, 58, 36, .035);
+        }
+
+        .mc-filter-note {
+          margin: -6px 3px 15px;
+          color: var(--mc-muted);
+          font-size: 11px;
+          line-height: 1.5;
         }
 
         .mc-search-wrap {
@@ -540,6 +1262,12 @@ export default function MobileClinicsExperience() {
         .mc-filter-input[readonly] {
           color: #5c7063;
           cursor: default;
+        }
+
+        .mc-filter-select:disabled {
+         background: #f0f3f1;
+         color: #89958d;
+         cursor: not-allowed;
         }
 
         .mc-search-input {
@@ -743,6 +1471,32 @@ export default function MobileClinicsExperience() {
           overflow-wrap: anywhere;
         }
 
+        .mc-available-equipment p,
+        .mc-details-equipment p {
+          margin: 0 0 12px;
+          color: var(--mc-muted);
+          font-size: 12px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+
+        .mc-details-equipment {
+          margin: 12px 0;
+          padding: 12px;
+          border: 1px solid var(--mc-line);
+          border-radius: 12px;
+          background: #f8fbf8;
+        }
+
+        .mc-details-equipment h3 {
+          margin: 0 0 6px;
+          color: var(--mc-ink);
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: .5px;
+          text-transform: uppercase;
+        }
+
         .mc-booking-panel h3 {
           margin: 0 0 6px;
           color: var(--mc-ink);
@@ -802,6 +1556,14 @@ export default function MobileClinicsExperience() {
           border-color: var(--mc-green);
           background: #edf7ef;
           color: var(--mc-green);
+        }
+
+        .mc-slot-button:disabled {
+         border-color: #e4e9e5;
+         background: #eef1ef;
+         color: #87918a;
+         cursor: not-allowed;
+         text-decoration: line-through;
         }
 
         .mc-no-slots {
@@ -870,14 +1632,21 @@ export default function MobileClinicsExperience() {
         .mc-booking-summary .mc-primary-button {
           width: 100%;
           margin-top: 15px;
+          border-color: var(--mc-green);
+          background: var(--mc-green);
+          box-shadow: none;
+          color: #fff;
+          cursor: pointer;
+        }
+
+        .mc-booking-summary .mc-primary-button:disabled {
           border-color: #d6e3d9;
           background: #e8efe9;
-          box-shadow: none;
           color: #718078;
           cursor: not-allowed;
         }
 
-        .mc-booking-summary .mc-primary-button:hover {
+        .mc-booking-summary .mc-primary-button:hover:disabled {
           transform: none;
         }
 
@@ -887,6 +1656,150 @@ export default function MobileClinicsExperience() {
           font-size: 10px;
           line-height: 1.5;
           text-align: center;
+        }
+
+        .mc-confirmation-backdrop {
+          position: fixed;
+          z-index: 130;
+          inset: 0;
+          display: grid;
+          place-items: center;
+          overflow-y: auto;
+          padding: 22px;
+          background: rgba(17, 34, 24, .62);
+          backdrop-filter: blur(5px);
+        }
+
+        .mc-confirmation-dialog {
+          width: min(560px, 100%);
+          max-height: min(90vh, 760px);
+          overflow-y: auto;
+          padding: clamp(20px, 4vw, 30px);
+          border: 1px solid #e2ebe5;
+          border-radius: 22px;
+          background: #fff;
+          box-shadow: 0 24px 70px rgba(0, 0, 0, .24);
+        }
+
+        .mc-confirmation-eyebrow {
+          color: var(--mc-green);
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.2px;
+          text-transform: uppercase;
+        }
+
+        .mc-confirmation-dialog h2 {
+          margin: 7px 0;
+          color: var(--mc-ink);
+          font-size: clamp(21px, 4vw, 26px);
+          font-weight: 800;
+        }
+
+        .mc-confirmation-copy {
+          margin: 0 0 18px;
+          color: var(--mc-muted);
+          font-size: 13px;
+          line-height: 1.55;
+        }
+
+        .mc-confirmation-details {
+          display: grid;
+          gap: 0;
+          margin: 0 0 17px;
+          padding: 5px 15px;
+          border: 1px solid #e1ebe4;
+          border-radius: 14px;
+          background: #f8fbf8;
+        }
+
+        .mc-confirmation-details > div {
+          display: grid;
+          grid-template-columns: minmax(110px, .7fr) minmax(0, 1.3fr);
+          gap: 12px;
+          padding: 11px 0;
+          border-bottom: 1px solid #e7eee9;
+        }
+
+        .mc-confirmation-details > div:last-child {
+          border-bottom: 0;
+        }
+
+        .mc-confirmation-details dt {
+          color: var(--mc-muted);
+          font-size: 12px;
+          font-weight: 650;
+        }
+
+        .mc-confirmation-details dd {
+          margin: 0;
+          color: var(--mc-ink);
+          font-size: 12px;
+          font-weight: 750;
+          line-height: 1.5;
+          text-align: right;
+          overflow-wrap: anywhere;
+        }
+
+        .mc-confirmation-actions {
+          display: flex;
+          justify-content: flex-end;
+          gap: 10px;
+          margin-top: 20px;
+        }
+
+        .mc-confirmation-actions button {
+          display: inline-flex;
+          min-height: 44px;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          padding: 0 18px;
+          border: 1px solid transparent;
+          border-radius: 11px;
+          cursor: pointer;
+          font: inherit;
+          font-size: 13px;
+          font-weight: 750;
+          transition: background .18s ease, border-color .18s ease,
+            transform .18s ease;
+        }
+
+        .mc-confirmation-actions button:focus-visible {
+          outline: 3px solid rgba(63, 135, 88, .42);
+          outline-offset: 3px;
+        }
+
+        .mc-confirmation-cancel {
+          border-color: #dce7df !important;
+          background: #fff;
+          color: #52665a;
+        }
+
+        .mc-confirmation-cancel:hover:not(:disabled) {
+          background: #f4f8f5;
+        }
+
+        .mc-confirmation-submit {
+          background: var(--mc-green);
+          color: #fff;
+        }
+
+        .mc-confirmation-submit:hover:not(:disabled) {
+          transform: translateY(-1px);
+          background: #104c2b;
+        }
+
+        .mc-confirmation-actions button:disabled {
+          border-color: #d6e3d9;
+          background: #e8efe9;
+          color: #718078;
+          cursor: not-allowed;
+          transform: none;
+        }
+
+        .mc-confirmation-spinner {
+          animation: mc-spin .9s linear infinite;
         }
 
         .mc-details-backdrop {
@@ -1074,14 +1987,48 @@ export default function MobileClinicsExperience() {
           .mc-details-meta {
             grid-template-columns: 1fr;
           }
+
+          .mc-confirmation-backdrop {
+            align-items: end;
+            padding: 0;
+          }
+
+          .mc-confirmation-dialog {
+            max-height: 92vh;
+            padding: 20px 17px;
+            border-radius: 20px 20px 0 0;
+          }
+
+          .mc-confirmation-details {
+            padding: 3px 11px;
+          }
+
+          .mc-confirmation-details > div {
+            grid-template-columns: minmax(88px, .7fr) minmax(0, 1.3fr);
+            gap: 8px;
+          }
+
+          .mc-confirmation-actions {
+            display: grid;
+            grid-template-columns: 1fr 1.4fr;
+          }
+
+          .mc-confirmation-actions button {
+            padding: 0 10px;
+          }
         }
 
         @media (prefers-reduced-motion: reduce) {
           .mc-primary-button,
           .mc-camp-card,
           .mc-camp-image img,
-          .mc-card-button {
+          .mc-card-button,
+          .mc-confirmation-actions button {
             transition: none;
+          }
+
+          .mc-confirmation-spinner {
+            animation: none;
           }
         }
       `}</style>
@@ -1140,45 +2087,130 @@ export default function MobileClinicsExperience() {
               aria-label="Search by location or camp area"
             />
           </label>
-          {profileState ? (
-            <label>
-              <span className="mc-sr-only">Profile state filter</span>
-              <input
-                className="mc-filter-input"
-                value={profileState}
-                readOnly
-                aria-label="Camps filtered by profile state"
-              />
-            </label>
-          ) : (
-            <label>
-              <span className="mc-sr-only">Filter by state</span>
-              <select
-                className="mc-filter-select"
-                value={stateFilter}
-                onChange={(event) => setStateFilter(event.target.value)}
-                aria-label="Filter camps by state"
-              >
-                <option value="">All states</option>
-                {availableStates.map((state) => (
-                  <option key={state} value={state}>
-                    {state}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <label>
+            <span className="mc-sr-only">Filter by state</span>
+            <select
+              className="mc-filter-select"
+              value={stateFilter}
+              disabled={geographyLoading.states}
+              onChange={(event) => handleStateFilterChange(event.target.value)}
+              aria-label="Filter camps by state"
+            >
+              <option value="">
+                {geographyLoading.states ? "Loading states…" : "All states"}
+              </option>
+              {profileState &&
+                !states.some(
+                  (state) =>
+                    normalizeLocation(state) === normalizeLocation(profileState),
+                ) && <option value={profileState}>{profileState}</option>}
+              {states.map((state) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </select>
+          </label>
           <label>
             <span className="mc-sr-only">Filter by district</span>
-            <input
-              className="mc-filter-input"
+            <select
+              className="mc-filter-select"
               value={districtFilter}
-              onChange={(event) => setDistrictFilter(event.target.value)}
-              placeholder="District"
+              disabled={!stateFilter || geographyLoading.districts}
+              onChange={(event) =>
+                handleDistrictFilterChange(event.target.value)
+              }
               aria-label="Filter camps by district"
-            />
+            >
+              <option value="">
+                {geographyLoading.districts
+                  ? "Loading districts…"
+                  : "All districts"}
+              </option>
+              {profileDistrict &&
+                !districts.some(
+                  (district) =>
+                    normalizeLocation(district) ===
+                    normalizeLocation(profileDistrict),
+                ) &&
+                normalizeLocation(stateFilter) ===
+                  normalizeLocation(profileState) && (
+                  <option value={profileDistrict}>{profileDistrict}</option>
+                )}
+              {districts.map((district) => (
+                <option key={district} value={district}>
+                  {district}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="mc-sr-only">Filter by Mandal</span>
+            <select
+              className="mc-filter-select"
+              value={mandalFilter}
+              disabled={!districtFilter || geographyLoading.mandals}
+              onChange={(event) => handleMandalFilterChange(event.target.value)}
+              aria-label="Filter camps by Mandal"
+            >
+              <option value="">
+                {geographyLoading.mandals ? "Loading Mandals…" : "All Mandals"}
+              </option>
+              {mandals.map((mandal) => (
+                <option key={mandal} value={mandal}>
+                  {mandal}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="mc-sr-only">Filter by Gram Panchayat</span>
+            <select
+              className="mc-filter-select"
+              value={gramPanchayatFilter}
+              disabled={!mandalFilter || geographyLoading.gramPanchayats}
+              onChange={(event) =>
+                handleGramPanchayatFilterChange(event.target.value)
+              }
+              aria-label="Filter camps by Gram Panchayat"
+            >
+              <option value="">
+                {geographyLoading.gramPanchayats
+                  ? "Loading Gram Panchayats…"
+                  : "All Gram Panchayats"}
+              </option>
+              {gramPanchayats.map((gramPanchayat) => (
+                <option key={gramPanchayat} value={gramPanchayat}>
+                  {gramPanchayat}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
+
+        {Object.values(geographyErrors).some(Boolean) && (
+          <div className="mc-alert" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>
+              Unable to load location filters:{" "}
+              {Object.values(geographyErrors).filter(Boolean).join(" ")}
+            </span>
+            <button
+              className="mc-retry-button"
+              type="button"
+              onClick={() => {
+                setGeographyErrors({});
+                setGeographyReloadKey((key) => key + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        <p className="mc-filter-note">
+          Camps have State and District fields. Mandal and Gram Panchayat filters
+          match the camp area name, following the existing mobile app.
+        </p>
 
         {profileError && (
           <div className="mc-alert" role="status">
@@ -1218,6 +2250,7 @@ export default function MobileClinicsExperience() {
                     src={mobileVanImage}
                     alt={`${camp.areaName} mobile healthcare camp`}
                     loading="lazy"
+                    decoding="async"
                   />
                   <span className="mc-status">
                     <span aria-hidden="true">●</span>
@@ -1243,6 +2276,12 @@ export default function MobileClinicsExperience() {
                       <Truck size={15} aria-hidden="true" />
                       {camp.vanName}
                       {camp.registrationNumber ? ` · ${camp.registrationNumber}` : ""}
+                    </p>
+                  )}
+                  {camp.equipmentList.length > 0 && (
+                    <p className="mc-camp-meta">
+                      <Stethoscope size={15} aria-hidden="true" />
+                      {camp.equipmentList.join(", ")}
                     </p>
                   )}
                   {camp.mapsUrl && (
@@ -1311,31 +2350,78 @@ export default function MobileClinicsExperience() {
                     {formatCampTime(selectedCamp.startTime)} – {formatCampTime(selectedCamp.endTime)}
                   </strong>
                 </div>
+                <div>
+                  <span>Van</span>
+                  <strong>
+                    {[selectedCamp.vanName, selectedCamp.registrationNumber]
+                      .filter(Boolean)
+                      .join(" · ") || "Van details not available"}
+                  </strong>
+                </div>
               </div>
             )}
+            {selectedCamp?.equipmentList.length ? (
+              <div className="mc-available-equipment">
+                <span className="mc-subheading">Van equipment</span>
+                <p>{selectedCamp.equipmentList.join(", ")}</p>
+              </div>
+            ) : selectedCamp && !vanDetailsError ? (
+              <p className="mc-no-slots">
+                Equipment details are not available for this van.
+              </p>
+            ) : null}
             <p className="mc-booking-note">
               <ShieldCheck size={16} aria-hidden="true" />
-              Time options are derived from the camp operating hours only. Live availability
-              has not been checked, and choosing a time does not reserve it.
+              Slots already in your appointments are disabled. The backend does
+              not expose other patients’ bookings to this screen, so an
+              unbooked-looking slot is not guaranteed to be available.
             </p>
             <span className="mc-subheading">15-minute time options</span>
             {slots.length ? (
               <>
-                <p className="mc-no-slots">
-                  Select a preferred time. Availability is unverified until a camp booking service is connected.
-                </p>
-                <div className="mc-slot-list">
-                  {slots.map((slot) => (
+                {isLoadingAppointments ? (
+                  <p className="mc-no-slots" role="status">
+                    Loading your existing camp bookings…
+                  </p>
+                ) : appointmentsError ? (
+                  <div className="mc-alert" role="alert">
+                    <AlertCircle size={16} aria-hidden="true" />
+                    <span>{appointmentsError}</span>
                     <button
-                      className="mc-slot-button"
-                      key={slot.value}
+                      className="mc-retry-button"
                       type="button"
-                      aria-pressed={selectedSlot === slot.value}
-                      onClick={() => setSelectedSlot(slot.value)}
+                      onClick={() =>
+                        setAppointmentsReloadKey((key) => key + 1)
+                      }
                     >
-                      {slot.label}
+                      Try again
                     </button>
-                  ))}
+                  </div>
+                ) : null}
+                <div className="mc-slot-list">
+                  {slots.map((slot) => {
+                    const isBookedByUser = knownBookedSlots.has(slot.value);
+                    return (
+                      <button
+                        className="mc-slot-button"
+                        key={slot.value}
+                        type="button"
+                        disabled={
+                          isLoadingAppointments ||
+                          Boolean(appointmentsError) ||
+                          isBookedByUser
+                        }
+                        aria-pressed={selectedSlot === slot.value}
+                        onClick={() => {
+                          setSelectedSlot(slot.value);
+                          setBookingError("");
+                        }}
+                      >
+                        {slot.label}
+                        {isBookedByUser ? " · Booked" : ""}
+                      </button>
+                    );
+                  })}
                 </div>
               </>
             ) : (
@@ -1345,12 +2431,17 @@ export default function MobileClinicsExperience() {
                   : "Select an upcoming camp to view its operating hours and time options."}
               </p>
             )}
-            <span className="mc-subheading">Requested services</span>
+            <span className="mc-subheading">Select services (optional)</span>
+            <p className="mc-no-slots">
+              Test choices use the existing mobile app options. The assigned
+              van’s equipment is shown in the camp details when available.
+            </p>
             <div className="mc-service-options">
               {requestedServices.map((service) => (
                 <label className="mc-service-option" key={service}>
                   <input
                     type="checkbox"
+                    disabled={!selectedCamp}
                     checked={selectedServices.includes(service)}
                     onChange={() => toggleService(service)}
                   />
@@ -1397,17 +2488,47 @@ export default function MobileClinicsExperience() {
                 {selectedServices.length ? selectedServices.join(", ") : "None selected"}
               </strong>
             </div>
+            {bookingError && (
+              <p className="mc-alert" role="alert">
+                <AlertCircle size={16} aria-hidden="true" />
+                {bookingError}
+              </p>
+            )}
+            {bookingMessage && (
+              <p className="mc-alert" role="status">
+                <ShieldCheck size={16} aria-hidden="true" />
+                {bookingMessage}
+              </p>
+            )}
             <button
               className="mc-primary-button"
               type="button"
-              disabled
-              aria-describedby="mc-booking-disabled-reason"
+              disabled={
+                isBooking ||
+                !user?.id ||
+                !selectedCamp ||
+                !selectedSlot ||
+                isLoadingProfile ||
+                !profileState.trim() ||
+                isLoadingAppointments ||
+                Boolean(appointmentsError) ||
+                knownBookedSlots.has(normalizeTimeSlot(selectedSlot))
+              }
+              aria-haspopup="dialog"
+              aria-expanded={isBookingConfirmationOpen}
+              onClick={handleOpenBookingConfirmation}
             >
               Confirm Appointment
             </button>
             <p className="mc-booking-disabled" id="mc-booking-disabled-reason">
-              Mobile camp booking is not connected to a camp-specific availability check or
-              appointment-creation service. No appointment can be submitted or confirmed here.
+              Existing mobile booking is connected. Slots booked by other patients
+              may not be visible under patient access rules; the backend rejects
+              duplicate camp/time slots.
+            </p>
+            <p className="mc-booking-disabled">
+              The existing mobile flow saves same-state appointments as Approved
+              and other-state appointments as Booked. The backend has no separate
+              approval-status field.
             </p>
           </aside>
         </div>
@@ -1440,6 +2561,8 @@ export default function MobileClinicsExperience() {
               className="mc-details-image"
               src={mobileVanImage}
               alt={`${selectedCamp.areaName} mobile healthcare camp`}
+              loading="lazy"
+              decoding="async"
             />
             <span className="mc-status">{selectedCamp.status}</span>
             <h2 id="mc-details-title">{selectedCamp.areaName}</h2>
@@ -1465,6 +2588,14 @@ export default function MobileClinicsExperience() {
                 </p>
               )}
             </div>
+            <section className="mc-details-equipment" aria-label="Van equipment">
+              <h3>Available equipment</h3>
+              {selectedCamp.equipmentList.length ? (
+                <p>{selectedCamp.equipmentList.join(", ")}</p>
+              ) : (
+                <p>Equipment details are not available.</p>
+              )}
+            </section>
             {selectedCamp.mapsUrl && (
               <a
                 className="mc-card-button"
@@ -1487,6 +2618,108 @@ export default function MobileClinicsExperience() {
               Requested services can be selected below. Time options are based on operating
               hours; live slot availability is not connected.
             </p>
+          </div>
+        </div>
+      )}
+
+      {selectedCamp && isBookingConfirmationOpen && (
+        <div className="mc-confirmation-backdrop">
+          <div
+            className="mc-confirmation-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mc-confirmation-title"
+            aria-describedby="mc-confirmation-description"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !isBooking) {
+                setIsBookingConfirmationOpen(false);
+              }
+            }}
+          >
+            <span className="mc-confirmation-eyebrow">
+              Review your appointment
+            </span>
+            <h2 id="mc-confirmation-title">Confirm Appointment</h2>
+            <p
+              className="mc-confirmation-copy"
+              id="mc-confirmation-description"
+            >
+              Please check the details before confirming your mobile camp
+              booking.
+            </p>
+            <dl className="mc-confirmation-details">
+              <div>
+                <dt>Camp</dt>
+                <dd>{selectedCamp.areaName || "Mobile camp"}</dd>
+              </div>
+              <div>
+                <dt>Location</dt>
+                <dd>
+                  {[
+                    selectedCamp.areaName,
+                    selectedCamp.district,
+                    selectedCamp.state,
+                  ]
+                    .filter(Boolean)
+                    .join(", ") || "Location not provided"}
+                </dd>
+              </div>
+              <div>
+                <dt>Appointment date</dt>
+                <dd>{formatCampDate(selectedCamp.scheduledDate)}</dd>
+              </div>
+              <div>
+                <dt>15-minute time slot</dt>
+                <dd>
+                  {slots.find((slot) => slot.value === selectedSlot)?.label ||
+                    "Not selected"}
+                </dd>
+              </div>
+              <div>
+                <dt>Services</dt>
+                <dd>
+                  {selectedServices.length
+                    ? selectedServices.join(", ")
+                    : "None selected"}
+                </dd>
+              </div>
+            </dl>
+            {bookingError && (
+              <p className="mc-alert" role="alert">
+                <AlertCircle size={16} aria-hidden="true" />
+                {bookingError}
+              </p>
+            )}
+            <div className="mc-confirmation-actions">
+              <button
+                className="mc-confirmation-cancel"
+                type="button"
+                autoFocus
+                disabled={isBooking}
+                onClick={() => setIsBookingConfirmationOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="mc-confirmation-submit"
+                type="button"
+                disabled={isBooking}
+                onClick={() => void handleConfirmBooking()}
+              >
+                {isBooking ? (
+                  <>
+                    <LoaderCircle
+                      className="mc-confirmation-spinner"
+                      size={16}
+                      aria-hidden="true"
+                    />
+                    Booking…
+                  </>
+                ) : (
+                  "Confirm Booking"
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

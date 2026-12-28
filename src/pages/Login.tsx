@@ -1,6 +1,7 @@
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   Eye,
@@ -12,29 +13,50 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { LazyMotion, domAnimation, m, useReducedMotion } from "motion/react";
-import { loginWithEmail } from "../services/authService";
-import { supabase } from "../lib/supabase";
+import {
+  loginWithEmail,
+  sendLoginOtp,
+  verifyLoginOtp,
+} from "../services/authService";
 import loginHealthcarePhoto from "../assets/login-healthcare-professional.webp";
 import brandLogo from "../assets/abap-logo-transparent.png";
+import LanguagePicker from "../components/LanguagePicker";
+import { preloadHeroImage } from "../lib/preloadHeroImage";
 
 export default function Login() {
+  preloadHeroImage(loginHealthcarePhoto);
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const shouldReduceMotion = useReducedMotion();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [loginMethod, setLoginMethod] = useState<"password" | "code">("password");
+  const [codeSent, setCodeSent] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [resetLoading, setResetLoading] = useState(false);
+  const loginInProgress = useRef(false);
+  const emailIsValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
 
   async function handleLogin() {
-    if (!email.trim() || !password) {
-      setLoginError("Please enter your email and password.");
+    if (loginInProgress.current) return;
+    if (!email.trim()) {
+      setLoginError(t("auth.emailRequired"));
+      return;
+    }
+    if (!emailIsValid) {
+      setLoginError(t("auth.emailInvalid"));
+      return;
+    }
+    if (!password) {
+      setLoginError(t("auth.passwordRequired"));
       return;
     }
 
+    loginInProgress.current = true;
     try {
       setLoginLoading(true);
       setLoginError("");
@@ -46,43 +68,79 @@ export default function Login() {
     } catch (err) {
       setLoginError(
         err instanceof Error
-          ? err.message
-          : "Unable to log in. Please try again."
+          ? err.message.toLowerCase().includes("email not confirmed")
+            ? t("auth.emailNotConfirmed")
+            : err.message.toLowerCase().includes("invalid login credentials")
+              ? t("auth.credentialsInvalid")
+              : err.message.toLowerCase().includes("valid email")
+                ? t("auth.emailInvalid")
+                : err.message.toLowerCase().includes("password")
+                  ? t("auth.passwordRequired")
+                  : t("auth.unableLogin")
+          : t("auth.unableLogin")
       );
     } finally {
       setLoginLoading(false);
+      loginInProgress.current = false;
     }
   }
 
-  async function handleForgotPassword() {
+  async function handleSendCode() {
+    if (loginInProgress.current) return;
     if (!email.trim()) {
-      setLoginError("Please enter your email address first.");
+      setLoginError(t("auth.emailRequired"));
+      return;
+    }
+    if (!emailIsValid) {
+      setLoginError(t("auth.emailInvalid"));
       return;
     }
 
+    loginInProgress.current = true;
     try {
-      setResetLoading(true);
+      setLoginLoading(true);
       setLoginError("");
       setSuccessMessage("");
-
-      const { error } = await supabase.auth.resetPasswordForEmail(
-        email.trim(),
-        {
-          redirectTo: `${window.location.origin}/reset-password`,
-        }
-      );
-
-      if (error) throw error;
-
-      setSuccessMessage("Password reset link sent. Please check your email.");
+      await sendLoginOtp(email);
+      setCodeSent(true);
+      setOtp("");
+      setSuccessMessage(t("auth.codeSent"));
     } catch (err) {
       setLoginError(
-        err instanceof Error
-          ? err.message
-          : "Unable to send password reset email."
+        err instanceof Error &&
+          err.message.toLowerCase().includes("valid email")
+          ? t("auth.emailInvalid")
+          : t("auth.codeSendFailed")
       );
     } finally {
-      setResetLoading(false);
+      setLoginLoading(false);
+      loginInProgress.current = false;
+    }
+  }
+
+  async function handleVerifyCode() {
+    if (loginInProgress.current) return;
+    if (!otp) {
+      setLoginError(t("auth.codeRequired"));
+      return;
+    }
+    if (!/^\d{8}$/.test(otp)) {
+      setLoginError(t("auth.codeRequired"));
+      return;
+    }
+
+    loginInProgress.current = true;
+    try {
+      setLoginLoading(true);
+      setLoginError("");
+      setSuccessMessage("");
+      await verifyLoginOtp(email, otp);
+      navigate("/", { replace: true });
+    } catch {
+      setLoginError(t("auth.codeInvalid"));
+    } finally {
+      setLoginLoading(false);
+      loginInProgress.current = false;
     }
   }
 
@@ -679,6 +737,54 @@ export default function Login() {
             #fff;
         }
 
+        .abp-language-picker {
+          position: absolute;
+          top: 28px;
+          right: clamp(30px, 5vw, 64px);
+          z-index: 2;
+        }
+
+        .abp-auth-methods {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+          margin: 0 0 18px;
+          padding: 4px;
+          border-radius: 13px;
+          background: #edf4ef;
+        }
+
+        .abp-auth-methods button {
+          min-height: 40px;
+          border: 0;
+          border-radius: 10px;
+          background: transparent;
+          color: #536d5d;
+          font: inherit;
+          font-size: 13px;
+          font-weight: 750;
+          cursor: pointer;
+        }
+
+        .abp-auth-methods button[aria-pressed="true"] {
+          background: white;
+          color: var(--login-green);
+          box-shadow: 0 2px 7px rgb(34 75 48 / 9%);
+        }
+
+        .abp-code-description {
+          margin: -4px 0 16px;
+          color: #587263;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+
+        .abp-otp-input {
+          letter-spacing: .45em;
+          text-align: center;
+          font-weight: 750;
+        }
+
         .abp-back-button {
           top: 28px;
           left: clamp(30px, 5vw, 64px);
@@ -976,6 +1082,7 @@ export default function Login() {
             src={loginHealthcarePhoto}
             alt=""
             aria-hidden="true"
+            loading="eager"
             fetchPriority="high"
             decoding="async"
           />
@@ -984,35 +1091,38 @@ export default function Login() {
               <img src={brandLogo} alt="" aria-hidden="true" />
               <span className="abp-visual-brand-copy">
                 <strong>Alakart</strong>
-                <span>Healthcare & Wellness</span>
+                <span>{t("auth.wellnessTagline")}</span>
               </span>
             </div>
             <div className="abp-visual-copy">
               <span className="abp-visual-eyebrow">
                 <HeartPulse size={15} aria-hidden="true" />
-                Care and wellness, connected
+                {t("auth.careEyebrow")}
               </span>
-              <h1 id="abp-visual-heading">Welcome to Alakart</h1>
-              <p>Your health and wellness journey starts here.</p>
+              <h1 id="abp-visual-heading">{t("auth.welcome")}</h1>
+              <p>{t("auth.healthJourney")}</p>
             </div>
             <div className="abp-visual-note">
               <span className="abp-visual-note-icon">
                 <ShieldCheck size={19} aria-hidden="true" />
               </span>
-              One connected experience for your health and wellness
+              {t("auth.connectedExperience")}
             </div>
           </div>
         </m.section>
 
-        <section className="abp-login-panel" aria-label="Sign in to Alakart">
+        <section className="abp-login-panel" aria-label={t("auth.signInToAlakart")}>
+          <div className="abp-language-picker">
+            <LanguagePicker />
+          </div>
           <button
             className="abp-back-button"
             type="button"
-            aria-label="Go back"
+            aria-label={t("auth.back")}
             onClick={() => navigate(-1)}
           >
             <ArrowLeft size={17} strokeWidth={2.2} aria-hidden="true" />
-            <span>Back</span>
+            <span>{t("auth.back")}</span>
           </button>
 
           <m.main
@@ -1021,20 +1131,52 @@ export default function Login() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.08, ease: "easeOut" }}
           >
-            <p className="abp-login-kicker">Welcome to your account</p>
-            <h2 className="abp-login-heading">Welcome Back</h2>
+            <p className="abp-login-kicker">{t("auth.accountKicker")}</p>
+            <h2 className="abp-login-heading">{t("auth.welcomeBack")}</h2>
             <p className="abp-login-subtitle">
-              Sign in to continue your Alakart journey.
+              {t("auth.signInSubtitle")}
             </p>
+
+            <div className="abp-auth-methods" role="group" aria-label={t("auth.signInToAlakart")}>
+              <button
+                type="button"
+                aria-pressed={loginMethod === "password"}
+                onClick={() => {
+                  setLoginMethod("password");
+                  setLoginError("");
+                  setSuccessMessage("");
+                }}
+              >
+                {t("auth.passwordMethod")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={loginMethod === "code"}
+                onClick={() => {
+                  setLoginMethod("code");
+                  setLoginError("");
+                  setSuccessMessage("");
+                }}
+              >
+                {t("auth.codeMethod")}
+              </button>
+            </div>
 
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                void handleLogin();
+                if (loginMethod === "password") {
+                  void handleLogin();
+                } else if (codeSent) {
+                  void handleVerifyCode();
+                } else {
+                  void handleSendCode();
+                }
               }}
+              noValidate
             >
               <label className="abp-field-label" htmlFor="abp-email">
-                Email Address
+                {t("auth.emailAddress")}
               </label>
 
               <div className="abp-input-wrap">
@@ -1044,56 +1186,110 @@ export default function Login() {
                   className="abp-input"
                   type="email"
                   autoComplete="email"
-                  required
                   value={email}
                   disabled={loginLoading}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="Enter your email"
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    setCodeSent(false);
+                    setOtp("");
+                    setLoginError("");
+                    setSuccessMessage("");
+                  }}
+                  placeholder={t("auth.emailPlaceholder")}
                 />
               </div>
 
-              <label className="abp-field-label" htmlFor="abp-password">
-                Password
-              </label>
+              {loginMethod === "password" ? (
+                <>
+                  <label className="abp-field-label" htmlFor="abp-password">
+                    {t("auth.password")}
+                  </label>
 
-              <div className="abp-input-wrap">
-                <LockKeyhole className="abp-input-icon" aria-hidden="true" />
-                <input
-                  id="abp-password"
-                  className="abp-input"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  disabled={loginLoading}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Enter your password"
-                />
+                  <div className="abp-input-wrap">
+                    <LockKeyhole className="abp-input-icon" aria-hidden="true" />
+                    <input
+                      id="abp-password"
+                      className="abp-input"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      value={password}
+                      disabled={loginLoading}
+                      onChange={(event) => {
+                        setPassword(event.target.value);
+                        setLoginError("");
+                      }}
+                      placeholder={t("auth.passwordPlaceholder")}
+                    />
 
-                <button
-                  type="button"
-                  className="abp-eye-button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? (
-                    <EyeOff size={19} aria-hidden="true" />
-                  ) : (
-                    <Eye size={19} aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="abp-eye-button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
+                    >
+                      {showPassword ? (
+                        <EyeOff size={19} aria-hidden="true" />
+                      ) : (
+                        <Eye size={19} aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="abp-field-label">{t("auth.loginCodeTitle")}</h3>
+                  <p className="abp-code-description">{t("auth.loginCodeDescription")}</p>
+                  {codeSent && (
+                    <>
+                      <label className="abp-field-label" htmlFor="abp-login-code">
+                        {t("auth.enterCode")}
+                      </label>
+                      <div className="abp-input-wrap">
+                        <input
+                          id="abp-login-code"
+                          className="abp-input abp-otp-input"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={8}
+                          value={otp}
+                          disabled={loginLoading}
+                          onChange={(event) => {
+                            setOtp(event.target.value.replace(/\D/g, "").slice(0, 8));
+                            setLoginError("");
+                          }}
+                          placeholder="••••••••"
+                          aria-label={t("auth.enterCode")}
+                        />
+                      </div>
+                    </>
                   )}
-                </button>
-              </div>
+                  {codeSent && (
+                    <div className="abp-forgot-row">
+                      <button
+                        type="button"
+                        className="abp-forgot"
+                        onClick={() => void handleSendCode()}
+                        disabled={loginLoading}
+                      >
+                        {loginLoading ? t("auth.sending") : t("auth.resendCode")}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
 
-              <div className="abp-forgot-row">
+              {loginMethod === "password" && (
+                <div className="abp-forgot-row">
                 <button
                   type="button"
                   className="abp-forgot"
-                  onClick={() => void handleForgotPassword()}
-                  disabled={resetLoading}
+                  onClick={() => navigate("/forgot-password", { state: { email } })}
                 >
-                  {resetLoading ? "Sending..." : "Forgot Password?"}
+                  {t("auth.forgotPassword")}
                 </button>
-              </div>
+                </div>
+              )}
 
               {loginError && (
                 <div className="abp-message abp-error" role="alert">
@@ -1115,14 +1311,22 @@ export default function Login() {
                 {loginLoading && (
                   <LoaderCircle className="abp-loading-icon" size={18} aria-hidden="true" />
                 )}
-                {loginLoading ? "Signing in..." : "Sign in"}
+                {loginLoading
+                  ? loginMethod === "password"
+                    ? t("auth.signingIn")
+                    : t("auth.verifyingCode")
+                  : loginMethod === "password"
+                    ? t("auth.signIn")
+                    : codeSent
+                      ? t("auth.verifyCode")
+                      : t("auth.sendCode")}
               </button>
             </form>
 
             <p className="abp-signup-prompt">
-              New to Alakart?{" "}
+              {t("auth.newToAlakart")}{" "}
               <Link to="/register" className="abp-create-account">
-                Create an account
+                {t("auth.createAccount")}
               </Link>
             </p>
           </m.main>

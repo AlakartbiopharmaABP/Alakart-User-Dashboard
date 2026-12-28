@@ -33,6 +33,7 @@ import shopServiceImage from "../assets/landing-service-shop.webp";
 import clinicsServiceImage from "../assets/landing-service-clinics.webp";
 import labsServiceImage from "../assets/landing-service-labs.webp";
 import hospitalsServiceImage from "../assets/landing-service-hospitals.webp";
+import { preloadHeroImage } from "../lib/preloadHeroImage";
 import healthcareVideo from "../assets/public-landing-healthcare.mp4";
 import healthcareVideoPoster from "../assets/public-landing-video-poster.jpg";
 
@@ -262,6 +263,7 @@ const steps = [
 ];
 
 export default function PublicLanding() {
+  preloadHeroImage(healthcareVideoPoster);
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("home");
@@ -745,7 +747,7 @@ export default function PublicLanding() {
       <header className="landing-header">
         <div className="landing-shell landing-nav">
           <a className="landing-brand" href="#home" aria-label="Alakart home">
-            <img src={logo} alt="Alakart Bio Pharma" />
+            <img src={logo} alt="Alakart Bio Pharma" loading="eager" decoding="async" />
           </a>
           <nav
             className={`landing-links${menuOpen ? " is-open" : ""}`}
@@ -1175,7 +1177,7 @@ export default function PublicLanding() {
         <div className="landing-shell">
           <div className="landing-footer-main">
             <div className="landing-footer-brand">
-              <img src={logo} alt="Alakart Bio Pharma" />
+              <img src={logo} alt="Alakart Bio Pharma" loading="lazy" decoding="async" />
               <p>Ancient wisdom with modern care.</p>
             </div>
             <nav className="landing-footer-links" aria-label="Footer navigation">

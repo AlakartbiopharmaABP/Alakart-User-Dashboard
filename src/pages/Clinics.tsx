@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FlaskConical } from 'lucide-react';
-import medihubHeroImage from "../assets/medihub-hero.jpg";
 import medihubMobileClinicImage from "../assets/medihub-mobile-clinic.jpg";
 import medihubTelemedicineImage from "../assets/medihub-telemedicine.jpg";
 import clinicsServiceImage from "../assets/landing-service-clinics.webp";
@@ -28,7 +27,9 @@ import {
   Video,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
-import MobileClinicsExperience from "../components/MobileClinicsExperience";
+import MobileClinicsExperience, {
+  MobileCampAppointments,
+} from "../components/MobileClinicsExperience";
 import AgoraDoctorCallModal from "../components/telemedicine/AgoraDoctorCallModal";
 // import {
 //   createPatientAppointment,
@@ -54,7 +55,12 @@ import {
   type PatientAppointment,
 } from "../services/clinicService";
 import { useAuth } from "../context/AuthContext";
-import { getUserProfile } from "../services/homeService";
+import { preloadHeroImage } from "../lib/preloadHeroImage";
+import {
+  getCachedPromotionalBannerUrl,
+  getPromotionalBanners,
+  getUserProfile,
+} from "../services/homeService";
 import type { UserProfile } from "../types/home";
 
 type View =
@@ -66,7 +72,8 @@ type View =
   | "confirmation"
   | "labs"
   | "doctor"
-  | "appointments";
+  | "appointments"
+  | "appointment-details";
 
 type SystemFilter = "All" | "AYUSH" | "Modern Medicine";
 type PracticeMode = Exclude<PracticeType, "both">;
@@ -88,6 +95,9 @@ const FILTERS: SystemFilter[] = [
 ];
 
 const CLINIC_FILTERS = ["All Systems", "AYUSH", "Modern Medicine"] as const;
+
+const MEDIHUB_HERO_BANNER =
+  "banner_1797326347687_Connected_Healthcare_Services_Banner.png";
 
 function formatFee(fee: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -155,10 +165,7 @@ function getISTDateOptions(slots: DoctorAvailabilitySlot[]) {
 }
 
 function formatSlotTime(time: string) {
-  const [hours, minutes] = time.split(":").map(Number);
-  const date = new Date();
-  date.setHours(hours, minutes, 0, 0);
-  return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return formatClinicSlotTime(time);
 }
 
 function formatClinicSlotTime(time: string) {
@@ -166,6 +173,18 @@ function formatClinicSlotTime(time: string) {
   if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return time;
   const hour12 = hours % 12 || 12;
   return `${hour12}:${String(minutes).padStart(2, "0")} ${hours >= 12 ? "PM" : "AM"}`;
+}
+
+function slotDurationMinutes(startTime: string, endTime: string) {
+  const toMinutes = (time: string) => {
+    const [hours, minutes] = time.split(":").map(Number);
+    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+    return hours * 60 + minutes;
+  };
+  const start = toMinutes(startTime);
+  const end = toMinutes(endTime);
+
+  return start !== null && end !== null && end > start ? end - start : null;
 }
 
 function doctorName(doctor: ClinicDoctor) {
@@ -189,20 +208,63 @@ function practiceTypeLabel(practiceType: PracticeType | string) {
 }
 
 function appointmentDateLabel(dateKey: string) {
-  return new Date(`${dateKey}T12:00:00`).toLocaleDateString("en-GB", {
+  return new Date(`${dateKey}T12:00:00Z`).toLocaleDateString("en-GB", {
     weekday: "short",
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
 }
 
+function appointmentDateTimeIST(dateKey: string, time: string) {
+  const normalizedTime = time.length === 5 ? `${time}:00` : time;
+  return `${dateKey}T${normalizedTime}+05:30`;
+}
+
+function appointmentDurationMinutes(appointment: PatientAppointment) {
+  const start = new Date(
+    appointmentDateTimeIST(appointment.appointmentDate, appointment.startTime),
+  ).getTime();
+  const end = new Date(
+    appointmentDateTimeIST(appointment.appointmentDate, appointment.endTime),
+  ).getTime();
+
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    return null;
+  }
+
+  return Math.round((end - start) / 60_000);
+}
+
+function normalizedAppointmentStatus(status: string) {
+  return status.trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+function isCancelledAppointment(appointment: PatientAppointment) {
+  return ["cancelled", "canceled"].includes(
+    normalizedAppointmentStatus(appointment.status),
+  );
+}
+
+function isCompletedAppointment(appointment: PatientAppointment) {
+  return normalizedAppointmentStatus(appointment.status) === "completed";
+}
+
+function canJoinAppointment(appointment: PatientAppointment) {
+  const appointmentType = appointment.appointmentType.trim().toLowerCase();
+  const status = normalizedAppointmentStatus(appointment.status);
+
+  return (
+    ["telemedicine", "online"].includes(appointmentType) &&
+    ["approved", "confirmed", "scheduled"].includes(status) &&
+    appointment.paymentStatus.trim().toLowerCase() === "paid"
+  );
+}
+
 function isUpcomingAppointment(appointment: PatientAppointment) {
-  const startTime = appointment.startTime.length === 5
-    ? `${appointment.startTime}:00`
-    : appointment.startTime;
   const appointmentStart = new Date(
-    `${appointment.appointmentDate}T${startTime}+05:30`,
+    appointmentDateTimeIST(appointment.appointmentDate, appointment.startTime),
   );
   return !Number.isNaN(appointmentStart.getTime()) &&
     appointmentStart.getTime() >= Date.now();
@@ -229,6 +291,26 @@ function verificationLabel(status: string | null) {
   if (status === "pending") return "Verification pending";
   if (status === "rejected") return "Verification rejected";
   return "Not available";
+}
+
+function razorpayFailureMessage(response: unknown) {
+  if (
+    typeof response === "object" &&
+    response !== null &&
+    "error" in response
+  ) {
+    const error = response.error;
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "description" in error &&
+      typeof error.description === "string"
+    ) {
+      return error.description;
+    }
+  }
+
+  return "Payment failed. Please try again.";
 }
 
 export default function Clinics() {
@@ -258,20 +340,29 @@ export default function Clinics() {
   const [confirmedClinicBooking, setConfirmedClinicBooking] = useState<ConfirmedClinicBooking | null>(null);
   const [confirmedTelemedicineBooking, setConfirmedTelemedicineBooking] = useState<ConfirmedClinicBooking | null>(null);
   const [appointments, setAppointments] = useState<PatientAppointment[]>([]);
+  const [selectedAppointment, setSelectedAppointment] =
+    useState<PatientAppointment | null>(null);
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
   const [appointmentsError, setAppointmentsError] = useState("");
   const [appointmentsReloadKey, setAppointmentsReloadKey] = useState(0);
   const [bookingMessage, setBookingMessage] = useState("");
   const [bookingError, setBookingError] = useState("");
   const [bookingLoading, setBookingLoading] = useState(false);
+  const telemedicineBookingAttempt = useRef(false);
+  const [medihubBannerUrl, setMedihubBannerUrl] = useState<string | null>(() =>
+    getCachedPromotionalBannerUrl(MEDIHUB_HERO_BANNER),
+  );
+  const [medihubBannerStatus, setMedihubBannerStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  if (medihubBannerUrl) preloadHeroImage(medihubBannerUrl);
   const [isCallOpen, setIsCallOpen] = useState(false);
   const [selectedCallAppointment, setSelectedCallAppointment] =
     useState<{
       id: string;
-      patientName: string;
+      doctorName: string;
       appointmentStart: string;
       appointmentEnd: string;
-
     } | null>(null);
 
 
@@ -294,6 +385,41 @@ export default function Clinics() {
       isCurrent = false;
     };
   }, [reloadDoctorsKey]);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    async function loadMedihubBanner() {
+      try {
+        const banners = await getPromotionalBanners();
+        const banner = banners.find(
+          (item) => item.title === MEDIHUB_HERO_BANNER,
+        );
+
+        if (!banner) {
+          console.warn(
+            `MediHub hero banner was not found in Supabase Storage: ${MEDIHUB_HERO_BANNER}`,
+          );
+          if (isCurrent) setMedihubBannerStatus("error");
+          return;
+        }
+
+        if (isCurrent) {
+          preloadHeroImage(banner.image_url);
+          setMedihubBannerUrl(banner.image_url);
+        }
+      } catch (error) {
+        console.error("MediHub hero banner loading error:", error);
+        if (isCurrent) setMedihubBannerStatus("error");
+      }
+    }
+
+    void loadMedihubBanner();
+
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (view !== "appointments" || appointmentOrigin === "mobile") return;
@@ -403,6 +529,9 @@ export default function Clinics() {
   const telemedicineDoctors = doctors.filter((doctor) =>
     supportsPracticeType(doctor, "telemedicine"),
   );
+  const telemedicineAvailabilityLoadError = telemedicineDoctors.some(
+    (doctor) => Boolean(doctor.availabilityLoadError),
+  );
   const telemedicineSystemDoctors = telemedicineDoctors.filter((doctor) =>
     matchesSystem(doctor, filter),
   );
@@ -476,19 +605,47 @@ export default function Clinics() {
   const selectedAvailability = availableSlots.find((slot) => slot.id === selectedSlot);
   const canConfirm = Boolean(selectedDoctor && selectedDate && selectedAvailability);
   const upcomingAppointments = appointments
-    .filter(isUpcomingAppointment)
+    .filter((appointment) =>
+      !isCancelledAppointment(appointment) &&
+      !isCompletedAppointment(appointment) &&
+      isUpcomingAppointment(appointment),
+    )
     .sort((a, b) => `${a.appointmentDate}T${a.startTime}`.localeCompare(`${b.appointmentDate}T${b.startTime}`));
-  const pastAppointments = appointments
-    .filter((appointment) => !isUpcomingAppointment(appointment))
+  const completedAppointments = appointments
+    .filter(isCompletedAppointment)
+    .sort((a, b) => `${b.appointmentDate}T${b.startTime}`.localeCompare(`${a.appointmentDate}T${a.startTime}`));
+  const cancelledAppointments = appointments
+    .filter(isCancelledAppointment)
+    .sort((a, b) => `${b.appointmentDate}T${b.startTime}`.localeCompare(`${a.appointmentDate}T${a.startTime}`));
+  const otherAppointments = appointments
+    .filter((appointment) =>
+      !isCancelledAppointment(appointment) &&
+      !isCompletedAppointment(appointment) &&
+      !isUpcomingAppointment(appointment),
+    )
     .sort((a, b) => `${b.appointmentDate}T${b.startTime}`.localeCompare(`${a.appointmentDate}T${a.startTime}`));
   const telemedicineAppointments = appointments.filter((appointment) =>
     ["telemedicine", "online"].includes(appointment.appointmentType.toLowerCase()),
   );
   const upcomingTelemedicineAppointments = telemedicineAppointments
-    .filter(isUpcomingAppointment)
+    .filter((appointment) =>
+      !isCancelledAppointment(appointment) &&
+      !isCompletedAppointment(appointment) &&
+      isUpcomingAppointment(appointment),
+    )
     .sort((a, b) => `${a.appointmentDate}T${a.startTime}`.localeCompare(`${b.appointmentDate}T${b.startTime}`));
-  const pastTelemedicineAppointments = telemedicineAppointments
-    .filter((appointment) => !isUpcomingAppointment(appointment))
+  const completedTelemedicineAppointments = telemedicineAppointments
+    .filter(isCompletedAppointment)
+    .sort((a, b) => `${b.appointmentDate}T${b.startTime}`.localeCompare(`${a.appointmentDate}T${a.startTime}`));
+  const cancelledTelemedicineAppointments = telemedicineAppointments
+    .filter(isCancelledAppointment)
+    .sort((a, b) => `${b.appointmentDate}T${b.startTime}`.localeCompare(`${a.appointmentDate}T${a.startTime}`));
+  const otherTelemedicineAppointments = telemedicineAppointments
+    .filter((appointment) =>
+      !isCancelledAppointment(appointment) &&
+      !isCompletedAppointment(appointment) &&
+      !isUpcomingAppointment(appointment),
+    )
     .sort((a, b) => `${b.appointmentDate}T${b.startTime}`.localeCompare(`${a.appointmentDate}T${a.startTime}`));
 
   const directoryStatus = isLoadingDoctors ? (
@@ -720,6 +877,18 @@ export default function Clinics() {
       return;
     }
 
+    const isTelemedicineBooking =
+      selectedDoctor.activePracticeType === "telemedicine";
+    if (
+      isTelemedicineBooking &&
+      telemedicineBookingAttempt.current
+    ) {
+      return;
+    }
+    if (isTelemedicineBooking) {
+      telemedicineBookingAttempt.current = true;
+    }
+
     setBookingLoading(true);
     setBookingError("");
     setBookingMessage("");
@@ -744,7 +913,35 @@ export default function Clinics() {
         appointmentType: selectedDoctor.activePracticeType,
       };
 
-      console.log("Booking input:", bookingInput);
+      if (isTelemedicineBooking && !pendingPaymentOrder) {
+        const refreshedDoctors = await getClinicDoctors();
+        setDoctors(refreshedDoctors);
+
+        const refreshedDoctor = refreshedDoctors.find(
+          (doctor) => doctor.id === selectedDoctor.id,
+        );
+        if (refreshedDoctor?.availabilityLoadError) {
+          throw new Error(
+            "Unable to load appointment availability. Please try again.",
+          );
+        }
+        const refreshedSlot = refreshedDoctor?.availability.find(
+          (slot) =>
+            slot.id === selectedAvailability.id &&
+            slot.practice_type === "telemedicine",
+        );
+        const slotIsStillAvailable =
+          refreshedSlot?.slot_date === selectedDate.key &&
+          refreshedSlot.start_time === selectedAvailability.start_time &&
+          refreshedSlot.end_time === selectedAvailability.end_time &&
+          getUpcomingSlotsInIST(refreshedSlot ? [refreshedSlot] : []).length > 0;
+
+        if (!slotIsStillAvailable) {
+          throw new Error(
+            "That time slot is no longer available. Please select another slot.",
+          );
+        }
+      }
 
       const bookingResult = pendingPaymentOrder ?? await createPatientAppointment(bookingInput);
       if (!pendingPaymentOrder) setPendingPaymentOrder(bookingResult);
@@ -754,6 +951,10 @@ export default function Clinics() {
         window as Window & {
           Razorpay?: new (options: Record<string, unknown>) => {
             open: () => void;
+            on: (
+              event: string,
+              callback: (response: unknown) => void,
+            ) => void;
           };
         }
       ).Razorpay;
@@ -765,6 +966,8 @@ export default function Clinics() {
       }
 
       // 3. Open Razorpay checkout
+      let verificationStarted = false;
+      let paymentFailureHandled = false;
       const checkout = new RazorpayCheckout({
         key: bookingResult.key_id,
         amount: bookingResult.amount,
@@ -784,6 +987,9 @@ export default function Clinics() {
           razorpay_payment_id: string;
           razorpay_signature: string;
         }) => {
+          if (verificationStarted || paymentFailureHandled) return;
+          verificationStarted = true;
+
           try {
             setBookingError("");
             setBookingMessage("Payment received. Verifying payment...");
@@ -843,27 +1049,45 @@ export default function Clinics() {
               setView("confirmation");
             }
           } catch (error) {
+            setBookingMessage("");
             setBookingError(
               error instanceof Error
                 ? error.message
                 : "Payment verification failed. Please contact support before paying again.",
             );
           } finally {
+            if (isTelemedicineBooking) {
+              telemedicineBookingAttempt.current = false;
+            }
             setBookingLoading(false);
           }
         },
 
         modal: {
           ondismiss: () => {
+            if (verificationStarted || paymentFailureHandled) return;
+
             setBookingMessage("");
             setBookingError(
-              selectedDoctor.activePracticeType === "clinic"
-                ? "Payment was not completed. Retry payment to continue with this appointment."
-                : "Payment was not completed. Retry payment to continue with this appointment.",
+              "Payment was not completed. Retry payment to continue with this appointment.",
             );
+            if (isTelemedicineBooking) {
+              telemedicineBookingAttempt.current = false;
+            }
             setBookingLoading(false);
           },
         },
+      });
+
+      checkout.on("payment.failed", (response) => {
+        if (verificationStarted || paymentFailureHandled) return;
+        paymentFailureHandled = true;
+        setBookingMessage("");
+        setBookingError(razorpayFailureMessage(response));
+        if (isTelemedicineBooking) {
+          telemedicineBookingAttempt.current = false;
+        }
+        setBookingLoading(false);
       });
 
       checkout.open();
@@ -874,6 +1098,9 @@ export default function Clinics() {
           : "Unable to start payment. Please try again.",
       );
 
+      if (isTelemedicineBooking) {
+        telemedicineBookingAttempt.current = false;
+      }
       setBookingLoading(false);
     }
   }
@@ -888,6 +1115,7 @@ export default function Clinics() {
     if (view === "confirmation") return "Appointment Confirmed";
     if (view === "doctor") return "Doctor Profile";
     if (view === "appointments") return "My Appointments";
+    if (view === "appointment-details") return "Appointment Details";
     return "";
   }
 
@@ -922,25 +1150,38 @@ export default function Clinics() {
       return;
     }
 
+    if (view === "appointment-details") {
+      setSelectedAppointment(null);
+      setView("appointments");
+      return;
+    }
+
     openHub();
   }
 
+  function openAppointmentDetails(appointment: PatientAppointment) {
+    setSelectedAppointment(appointment);
+    setView("appointment-details");
+  }
+
   function openAppointmentCall(appointment: PatientAppointment) {
-    console.log("Join Call clicked");
-    console.log("Appointment ID:", appointment.id);
-    console.log("Start:", appointment.appointmentDate, appointment.startTime);
-    console.log("End:", appointment.appointmentDate, appointment.endTime);
     setSelectedCallAppointment({
       id: appointment.id,
-      patientName: appointment.doctorName || "Doctor",
-      appointmentStart: `${appointment.appointmentDate}T${appointment.startTime}`,
-      appointmentEnd: `${appointment.appointmentDate}T${appointment.endTime}`,
+      doctorName: appointment.doctorName || "Doctor",
+      appointmentStart: appointmentDateTimeIST(
+        appointment.appointmentDate,
+        appointment.startTime,
+      ),
+      appointmentEnd: appointmentDateTimeIST(
+        appointment.appointmentDate,
+        appointment.endTime,
+      ),
     });
     setIsCallOpen(true);
   }
 
   function renderAppointmentCard(appointment: PatientAppointment) {
-    const statusClass = appointment.status.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const statusClass = normalizedAppointmentStatus(appointment.status).replace(/[^a-z0-9]+/g, "-");
     return (
       <article
         key={appointment.id}
@@ -949,7 +1190,12 @@ export default function Clinics() {
         <div className="clinic-appointment-heading">
           <span className="clinic-appointment-avatar">
             {appointment.doctorProfilePhotoUrl ? (
-              <img src={appointment.doctorProfilePhotoUrl} alt="" />
+              <img
+                src={appointment.doctorProfilePhotoUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+              />
             ) : (
               <UserRound size={25} aria-hidden="true" />
             )}
@@ -961,7 +1207,7 @@ export default function Clinics() {
         </div>
         <div className="clinic-appointment-details">
           <span><CalendarDays size={15} aria-hidden="true" />{appointmentDateLabel(appointment.appointmentDate)}</span>
-          <span><Clock3 size={15} aria-hidden="true" />{formatSlotTime(appointment.startTime)}–{formatSlotTime(appointment.endTime)}</span>
+          <span><Clock3 size={15} aria-hidden="true" />{formatSlotTime(appointment.startTime)}–{formatSlotTime(appointment.endTime)} IST</span>
           <span><Stethoscope size={15} aria-hidden="true" />{practiceTypeLabel(appointment.appointmentType)}</span>
         </div>
         <div className="clinic-appointment-footer">
@@ -969,18 +1215,51 @@ export default function Clinics() {
           <span className={`clinic-appointment-status ${statusClass}`}>{appointment.status}</span>
         </div>
         <p className="clinic-payment-status">Payment: {appointment.paymentStatus}</p>
-        {appointment.appointmentType === "telemedicine" &&
-          ["approved", "confirmed", "scheduled"].includes(appointment.status.toLowerCase()) &&
-          appointment.paymentStatus.toLowerCase() === "paid" && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+          <button
+            type="button"
+            onClick={() => openAppointmentDetails(appointment)}
+            className="clinic-profile-button"
+          >
+            View details
+          </button>
+          {canJoinAppointment(appointment) && (
             <button
               type="button"
               onClick={() => openAppointmentCall(appointment)}
               className="clinics-primary-button"
             >
-              Join Call
+              Join consultation
             </button>
           )}
+        </div>
       </article>
+    );
+  }
+
+  function renderAppointmentGroup(
+    headingId: string,
+    title: string,
+    appointmentsInGroup: PatientAppointment[],
+    emptyMessage: string,
+  ) {
+    return (
+      <section className="clinic-appointment-group" aria-labelledby={headingId}>
+        <div className="clinic-appointment-group-heading">
+          <div>
+            <span className="clinic-eyebrow clinic-eyebrow-green">APPOINTMENT STATUS</span>
+            <h3 id={headingId}>{title}</h3>
+          </div>
+          <span>{appointmentsInGroup.length}</span>
+        </div>
+        {appointmentsInGroup.length ? (
+          <div className="clinic-appointment-grid">
+            {appointmentsInGroup.map(renderAppointmentCard)}
+          </div>
+        ) : (
+          <p className="clinic-appointment-empty">{emptyMessage}</p>
+        )}
+      </section>
     );
   }
 
@@ -1090,12 +1369,11 @@ export default function Clinics() {
         .clinics-hero {
           position: relative;
           isolation: isolate;
-          display: flex;
-          width: min(1256px, calc(100vw - 64px));
-          min-height: 400px;
-          align-items: center;
+          display: block;
+          width: min(1256px, calc(100vw - 32px));
+          aspect-ratio: 1774 / 887;
           margin: 0 0 30px 50%;
-          padding: 22px;
+          padding: 0;
           transform: translateX(-50%);
           overflow: hidden;
           border: 1px solid #e1eadb;
@@ -1105,129 +1383,15 @@ export default function Clinics() {
           box-shadow: 0 16px 38px rgba(22, 68, 42, .16);
         }
 
-        .clinics-hero::before,
-        .clinics-hero::after {
+        .clinics-hero > img {
           position: absolute;
           inset: 0;
-          content: "";
-          pointer-events: none;
-        }
-
-        .clinics-hero::before {
-          z-index: 0;
-          background-image: url(${medihubHeroImage});
-          background-position: center 45%;
-          background-size: cover;
-        }
-
-        .clinics-hero::after {
-          z-index: 1;
-          background: linear-gradient(
-            90deg,
-            rgba(8, 39, 25, .95) 0%,
-            rgba(9, 43, 27, .88) 38%,
-            rgba(12, 48, 30, .52) 64%,
-            rgba(10, 39, 24, .16) 100%
-          );
-        }
-
-        .clinics-hero-content {
-          position: relative;
-          z-index: 2;
-          display: flex;
-          max-width: 700px;
-          flex-direction: column;
-          justify-content: center;
-          padding: 30px 18px 30px 32px;
-        }
-
-        .clinics-tag {
-          display: inline-flex;
-          align-items: center;
-          gap: 9px;
-          color: rgba(255, 255, 255, .88);
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 1.8px;
-        }
-
-        .clinics-tag::before {
-          width: 25px;
-          height: 1px;
-          background: rgba(255, 255, 255, .72);
-          content: "";
-        }
-
-        .clinics-hero h1 {
-          max-width: 700px;
-          margin: 15px 0 12px;
-          color: #fff;
-          font-size: clamp(38px, 4.2vw, 53px);
-          font-weight: 760;
-          letter-spacing: -2px;
-          line-height: .98;
-        }
-
-        .clinics-hero p {
-          max-width: 620px;
-          margin: 0;
-          color: rgba(255, 255, 255, .9);
-          font-size: 15px;
-          line-height: 1.7;
-        }
-
-        .clinics-hero-actions {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 12px;
-          margin-top: 23px;
-        }
-
-        .clinics-hero-primary,
-        .clinics-hero-secondary {
-          display: inline-flex;
-          min-height: 46px;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          padding: 0 18px;
-          border: 1px solid transparent;
-          border-radius: 999px;
-          font: inherit;
-          font-size: 13px;
-          font-weight: 750;
-          cursor: pointer;
-          transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
-        }
-
-        .clinics-hero-primary {
-          background: #fff;
-          box-shadow: 0 8px 18px rgba(0, 0, 0, .16);
-          color: #173b29;
-        }
-
-        .clinics-hero-primary:hover {
-          transform: translateY(-2px);
-          background: #edf5ed;
-          box-shadow: 0 11px 22px rgba(0, 0, 0, .2);
-        }
-
-        .clinics-hero-secondary {
-          border-color: rgba(255, 255, 255, .72);
-          background: rgba(255, 255, 255, .1);
-          color: #fff;
-        }
-
-        .clinics-hero-secondary:hover {
-          transform: translateY(-2px);
-          background: rgba(255, 255, 255, .2);
-        }
-
-        .clinics-hero-primary:focus-visible,
-        .clinics-hero-secondary:focus-visible {
-          outline: 3px solid #fff;
-          outline-offset: 3px;
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+          object-position: center;
+          opacity: 1;
         }
 
         #medihub-services,
@@ -2182,17 +2346,13 @@ export default function Clinics() {
 
         @media (max-width: 1000px) {
           .clinics-hero {
-            min-height: 380px;
-          }
-
-          .clinics-hero-content {
-            padding: 24px 12px 24px 21px;
+            width: calc(100vw - 32px);
           }
         }
 
         @media (max-width: 950px) {
           .clinics-hero {
-            width: calc(100vw - 48px);
+            width: calc(100vw - 32px);
           }
 
           .clinics-services {
@@ -2255,52 +2415,11 @@ export default function Clinics() {
           }
 
           .clinics-hero {
-            width: calc(100vw - 32px);
+            width: calc(100vw - 16px);
             min-height: auto;
             margin-bottom: 22px;
-            padding: 14px;
+            padding: 0;
             border-radius: 20px;
-          }
-
-          .clinics-hero::before {
-            background-position: 70% center;
-          }
-
-          .clinics-hero::after {
-            background: linear-gradient(
-              90deg,
-              rgba(8, 39, 25, .95) 0%,
-              rgba(9, 43, 27, .84) 62%,
-              rgba(10, 39, 24, .4) 100%
-            );
-          }
-
-          .clinics-hero-content {
-            max-width: 560px;
-            padding: 18px 10px 20px;
-          }
-
-          .clinics-hero h1 {
-            margin: 12px 0 10px;
-            font-size: clamp(34px, 9.5vw, 45px);
-            letter-spacing: -1.2px;
-          }
-
-          .clinics-hero p {
-            max-width: 100%;
-            font-size: 13px;
-          }
-
-          .clinics-hero-actions {
-            gap: 9px;
-            margin-top: 18px;
-          }
-
-          .clinics-hero-primary,
-          .clinics-hero-secondary {
-            min-height: 42px;
-            padding: 0 13px;
-            font-size: 11px;
           }
 
           .clinics-services {
@@ -3046,6 +3165,16 @@ export default function Clinics() {
           font-weight: 750;
         }
 
+        .clinic-doctor-availability-note {
+          margin: 12px 0 0;
+          padding: 10px 12px;
+          border: 1px solid #e7e1d3;
+          border-radius: 11px;
+          background: #faf8f1;
+          color: #756a50;
+          font-size: 12px;
+        }
+
         .clinic-doctor-card-footer {
           display: flex;
           align-items: center;
@@ -3126,6 +3255,37 @@ export default function Clinics() {
           border-radius: 18px;
           background: rgba(255, 255, 255, .72);
           text-align: center;
+        }
+
+        .clinic-directory-warning {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px;
+          margin-bottom: 16px;
+          padding: 14px 16px;
+          border: 1px solid #eadcae;
+          border-radius: 12px;
+          background: #fff9e8;
+          color: #66572e;
+        }
+
+        .clinic-directory-warning p {
+          margin: 0;
+          font-size: 13px;
+        }
+
+        .clinic-directory-warning button {
+          padding: 8px 13px;
+          border: 1px solid #dfcf9a;
+          border-radius: 9px;
+          background: #fff;
+          color: #66572e;
+          font: inherit;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
         }
 
         .clinic-empty-icon {
@@ -4839,36 +4999,29 @@ export default function Clinics() {
       >
         {view === "hub" && (
           <>
-            <section className="clinics-hero" aria-labelledby="medihub-hero-title">
-              <div className="clinics-hero-content">
-                <span className="clinics-tag">YOUR HEALTH, OUR PRIORITY</span>
-                <h1 id="medihub-hero-title">
-                  Healthcare Made Accessible, Anytime
-                </h1>
-                <p>
-                  Discover trusted hospitals, clinics, mobile healthcare
-                  services, telemedicine consultations, and diagnostic labs —
-                  all in one place. Find the care you need and take the next
-                  step towards better health.
-                </p>
-                <div className="clinics-hero-actions">
-                  <button
-                    className="clinics-hero-primary"
-                    type="button"
-                    onClick={() => scrollToHubSection("medihub-services")}
-                  >
-                    Explore Healthcare <ChevronRight size={16} aria-hidden="true" />
-                  </button>
-                  <button
-                    className="clinics-hero-secondary"
-                    type="button"
-                    onClick={() => scrollToHubSection("medihub-hospitals")}
-                  >
-                    <Hospital size={16} aria-hidden="true" />
-                    Find a Hospital
-                  </button>
-                </div>
-              </div>
+            <section
+              className="clinics-hero"
+              aria-label="Connected Healthcare Services banner"
+              aria-busy={medihubBannerStatus === "loading"}
+            >
+              {medihubBannerUrl && medihubBannerStatus !== "error" && (
+                <img
+                  src={medihubBannerUrl}
+                  alt="Connected Healthcare Services"
+                  width={1774}
+                  height={887}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                  onLoad={() => setMedihubBannerStatus("ready")}
+                  onError={() => {
+                    console.error(
+                      `Failed to load MediHub hero banner from Supabase Storage: ${MEDIHUB_HERO_BANNER}`,
+                    );
+                    setMedihubBannerStatus("error");
+                  }}
+                />
+              )}
             </section>
 
             <section className="clinics-services" id="medihub-services">
@@ -4910,6 +5063,7 @@ export default function Clinics() {
                         src={service.image}
                         alt={service.imageAlt}
                         loading="lazy"
+                        decoding="async"
                       />
                       <span className="clinics-service-icon" aria-hidden="true">
                         <Icon size={19} />
@@ -5103,7 +5257,12 @@ export default function Clinics() {
                         <div className="clinic-doctor-card-content">
                           <span className="clinic-doctor-avatar">
                             {doctor.profilePhotoUrl ? (
-                              <img src={doctor.profilePhotoUrl} alt="" />
+                              <img
+                                src={doctor.profilePhotoUrl}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                              />
                             ) : (
                               <UserRound size={34} aria-hidden="true" />
                             )}
@@ -5283,7 +5442,7 @@ export default function Clinics() {
                   <div>
                     <span className="clinic-eyebrow clinic-eyebrow-green">ONLINE CARE, ON YOUR SCHEDULE</span>
                     <h2 id="telemedicine-directory-title">Find Online Doctors</h2>
-                    <p>Review doctor credentials, consultation fees and actual available appointment times.</p>
+                    <p>Review doctor credentials, consultation fees and upcoming appointment times.</p>
                   </div>
                   <span className="clinic-results-count">
                     {isLoadingDoctors ? "Loading" : `${filteredDoctors.length} ${filteredDoctors.length === 1 ? "doctor" : "doctors"}`}
@@ -5302,11 +5461,37 @@ export default function Clinics() {
                   </div>
                 )}
 
+                {telemedicineAvailabilityLoadError && !directoryStatus && (
+                  <div className="clinic-directory-warning" role="alert">
+                    <p>
+                      Doctor profiles loaded, but telemedicine availability could not be fetched.
+                      Appointment times may be unavailable.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsLoadingDoctors(true);
+                        setReloadDoctorsKey((key) => key + 1);
+                      }}
+                    >
+                      Retry loading
+                    </button>
+                  </div>
+                )}
+
                 {directoryStatus ?? (filteredDoctors.length === 0 ? (
                   <div className="clinic-directory-empty">
                     <span className="clinic-empty-icon"><Video size={24} aria-hidden="true" /></span>
-                    <h3>No online doctors found</h3>
-                    <p>Try a different doctor search, specialty or medical system.</p>
+                    <h3>
+                      {telemedicineDoctors.length === 0
+                        ? "No approved telemedicine doctors available"
+                        : "No online doctors match your filters"}
+                    </h3>
+                    <p>
+                      {telemedicineDoctors.length === 0
+                        ? "No approved doctors offering telemedicine were returned."
+                        : "Try a different doctor search, specialty or medical system."}
+                    </p>
                     {(search || selectedTelemedicineSpecialty || filter !== "All") && (
                       <button
                         type="button"
@@ -5332,7 +5517,12 @@ export default function Clinics() {
                           <div className="clinic-doctor-card-content">
                             <span className="clinic-doctor-avatar">
                               {doctor.profilePhotoUrl ? (
-                                <img src={doctor.profilePhotoUrl} alt="" />
+                                <img
+                                  src={doctor.profilePhotoUrl}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                />
                               ) : (
                                 <UserRound size={34} aria-hidden="true" />
                               )}
@@ -5382,6 +5572,13 @@ export default function Clinics() {
                                 </span>
                               </div>
                             )}
+                            {!nextSlot && (
+                              <p className="clinic-doctor-availability-note">
+                                {doctor.availabilityLoadError
+                                  ? "Appointment availability could not be loaded."
+                                  : "No upcoming telemedicine slots."}
+                              </p>
+                            )}
                             <div className="clinic-doctor-card-footer">
                               <span className="clinic-doctor-fee">
                                 <small>Consultation fee</small>
@@ -5424,7 +5621,13 @@ export default function Clinics() {
                 <div className="clinic-profile-hero-main">
                   <span className="clinic-profile-avatar">
                     {selectedDoctor.profilePhotoUrl ? (
-                      <img src={selectedDoctor.profilePhotoUrl} alt="" />
+                      <img
+                        src={selectedDoctor.profilePhotoUrl}
+                        alt=""
+                        loading="eager"
+                        fetchPriority="high"
+                        decoding="async"
+                      />
                     ) : (
                       <UserRound size={46} aria-hidden="true" />
                     )}
@@ -5492,7 +5695,13 @@ export default function Clinics() {
                 <div className="clinic-profile-hero-main">
                   <span className="clinic-profile-avatar">
                     {selectedDoctor.profilePhotoUrl ? (
-                      <img src={selectedDoctor.profilePhotoUrl} alt="" />
+                      <img
+                        src={selectedDoctor.profilePhotoUrl}
+                        alt=""
+                        loading="eager"
+                        fetchPriority="high"
+                        decoding="async"
+                      />
                     ) : (
                       <UserRound size={46} aria-hidden="true" />
                     )}
@@ -5567,7 +5776,12 @@ export default function Clinics() {
               <section className="clinic-booking-doctor" aria-label="Selected doctor">
                 <span className="clinic-booking-doctor-photo">
                   {selectedDoctor.profilePhotoUrl ? (
-                    <img src={selectedDoctor.profilePhotoUrl} alt="" />
+                    <img
+                      src={selectedDoctor.profilePhotoUrl}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
                   ) : (
                     <UserRound size={34} aria-hidden="true" />
                   )}
@@ -5674,6 +5888,8 @@ export default function Clinics() {
                           >
                             <Clock3 size={16} aria-hidden="true" />
                             {formatClinicSlotTime(slot.start_time)} – {formatClinicSlotTime(slot.end_time)}
+                            {slotDurationMinutes(slot.start_time, slot.end_time) !== null &&
+                              ` · ${slotDurationMinutes(slot.start_time, slot.end_time)} min`}
                           </button>
                         ))}
                       </div>
@@ -5740,6 +5956,9 @@ export default function Clinics() {
                       <div><span>Consultation type</span><strong>In-person</strong></div>
                       <div><span>Date</span><strong>{appointmentDateLabel(selectedDate.key)}</strong></div>
                       <div><span>Time (IST)</span><strong>{formatClinicSlotTime(selectedAvailability.start_time)} – {formatClinicSlotTime(selectedAvailability.end_time)}</strong></div>
+                      {slotDurationMinutes(selectedAvailability.start_time, selectedAvailability.end_time) !== null && (
+                        <div><span>Slot duration</span><strong>{slotDurationMinutes(selectedAvailability.start_time, selectedAvailability.end_time)} minutes</strong></div>
+                      )}
                       <div><span>Consultation fee</span><strong>{formatFee(selectedDoctor.consultationFee)}</strong></div>
                       <div className="clinic-booking-total"><span>Total amount</span><strong>{formatFee(pendingPaymentOrder?.amount_rupees ?? selectedDoctor.consultationFee)}</strong></div>
                     </section>
@@ -5817,7 +6036,12 @@ export default function Clinics() {
               <section className="clinic-booking-doctor" aria-label="Selected telemedicine doctor">
                 <span className="clinic-booking-doctor-photo">
                   {selectedDoctor.profilePhotoUrl ? (
-                    <img src={selectedDoctor.profilePhotoUrl} alt="" />
+                    <img
+                      src={selectedDoctor.profilePhotoUrl}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
                   ) : (
                     <UserRound size={34} aria-hidden="true" />
                   )}
@@ -5953,6 +6177,8 @@ export default function Clinics() {
                           >
                             <Clock3 size={16} aria-hidden="true" />
                             {formatClinicSlotTime(slot.start_time)} – {formatClinicSlotTime(slot.end_time)}
+                            {slotDurationMinutes(slot.start_time, slot.end_time) !== null &&
+                              ` · ${slotDurationMinutes(slot.start_time, slot.end_time)} min`}
                           </button>
                         ))}
                       </div>
@@ -6016,6 +6242,9 @@ export default function Clinics() {
                       <div><span>Consultation type</span><strong>Telemedicine (online)</strong></div>
                       <div><span>Date</span><strong>{appointmentDateLabel(selectedDate.key)}</strong></div>
                       <div><span>Time (IST)</span><strong>{formatClinicSlotTime(selectedAvailability.start_time)} – {formatClinicSlotTime(selectedAvailability.end_time)}</strong></div>
+                      {slotDurationMinutes(selectedAvailability.start_time, selectedAvailability.end_time) !== null && (
+                        <div><span>Slot duration</span><strong>{slotDurationMinutes(selectedAvailability.start_time, selectedAvailability.end_time)} minutes</strong></div>
+                      )}
                       <div><span>Consultation fee</span><strong>{formatFee(selectedDoctor.consultationFee)}</strong></div>
                       <div className="clinic-booking-total"><span>Total amount</span><strong>{formatFee(pendingPaymentOrder?.amount_rupees ?? selectedDoctor.consultationFee)}</strong></div>
                     </div>
@@ -6196,35 +6425,109 @@ export default function Clinics() {
           </section>
         )}
 
+        {view === "appointment-details" && selectedAppointment && (
+          <section className="clinics-patient-appointments" aria-labelledby="appointment-details-title">
+            <button
+              type="button"
+              className="clinic-booking-back"
+              onClick={handleBack}
+            >
+              <ChevronLeft size={17} aria-hidden="true" />
+              Back to appointments
+            </button>
+            <div className="clinic-appointments-intro">
+              <span className="clinic-eyebrow clinic-eyebrow-green">APPOINTMENT INFORMATION</span>
+              <h2 id="appointment-details-title">Appointment details</h2>
+              <p>Review your consultation, schedule, payment and current status.</p>
+            </div>
+            <section className="clinic-booking-doctor" aria-label="Appointment doctor">
+              <span className="clinic-booking-doctor-photo">
+                {selectedAppointment.doctorProfilePhotoUrl ? (
+                  <img
+                    src={selectedAppointment.doctorProfilePhotoUrl}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ) : (
+                  <UserRound size={34} aria-hidden="true" />
+                )}
+              </span>
+              <div className="clinic-booking-doctor-details">
+                <span className="clinic-booking-doctor-label">YOUR DOCTOR</span>
+                <h3>{selectedAppointment.doctorName || "Doctor name not available"}</h3>
+                <p>{selectedAppointment.specialty || "Specialty not available"}</p>
+              </div>
+            </section>
+            <div className="clinic-booking-summary">
+              <div>
+                <span>Appointment date</span>
+                <strong>{appointmentDateLabel(selectedAppointment.appointmentDate)}</strong>
+              </div>
+              <div>
+                <span>Appointment time (IST)</span>
+                <strong>
+                  {formatClinicSlotTime(selectedAppointment.startTime)} – {formatClinicSlotTime(selectedAppointment.endTime)}
+                </strong>
+              </div>
+              {appointmentDurationMinutes(selectedAppointment) !== null && (
+                <div>
+                  <span>Slot duration</span>
+                  <strong>{appointmentDurationMinutes(selectedAppointment)} minutes</strong>
+                </div>
+              )}
+              <div>
+                <span>Consultation type</span>
+                <strong>{practiceTypeLabel(selectedAppointment.appointmentType)}</strong>
+              </div>
+              <div>
+                <span>Consultation fee</span>
+                <strong>{formatFee(selectedAppointment.consultationFee)}</strong>
+              </div>
+              <div>
+                <span>Payment status</span>
+                <strong>{selectedAppointment.paymentStatus}</strong>
+              </div>
+              <div>
+                <span>Appointment status</span>
+                <strong>{selectedAppointment.status}</strong>
+              </div>
+              <div>
+                <span>Appointment reference</span>
+                <strong>{selectedAppointment.id}</strong>
+              </div>
+            </div>
+            {canJoinAppointment(selectedAppointment) && (
+              <div className="clinic-booking-actions">
+                <button
+                  type="button"
+                  className="clinic-booking-continue"
+                  onClick={() => openAppointmentCall(selectedAppointment)}
+                >
+                  <Video size={16} aria-hidden="true" />
+                  Join consultation
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
         {view === "appointments" && (
           appointmentOrigin === "mobile" ? (
             <section className="clinics-patient-appointments" aria-labelledby="mobile-appointments-title">
               <div className="clinic-appointments-intro">
                 <span className="clinic-eyebrow clinic-eyebrow-green">YOUR MOBILE CLINIC VISITS</span>
                 <h2 id="mobile-appointments-title">My Appointments</h2>
-                <p>Mobile camp appointments will appear here when appointment booking is connected.</p>
+                <p>Review your saved mobile camp visits and their current status.</p>
               </div>
               <section className="clinic-appointment-group" aria-labelledby="mobile-upcoming-appointments">
                 <div className="clinic-appointment-group-heading">
                   <div>
-                    <span className="clinic-eyebrow clinic-eyebrow-green">NEXT ON YOUR SCHEDULE</span>
-                    <h3 id="mobile-upcoming-appointments">Upcoming</h3>
+                    <span className="clinic-eyebrow clinic-eyebrow-green">YOUR MOBILE CAMP BOOKINGS</span>
+                    <h3 id="mobile-upcoming-appointments">All appointments</h3>
                   </div>
                 </div>
-                <p className="clinic-appointment-empty">
-                  Mobile camp appointment booking is not currently connected, so there are no bookings to show.
-                </p>
-              </section>
-              <section className="clinic-appointment-group" aria-labelledby="mobile-past-appointments">
-                <div className="clinic-appointment-group-heading">
-                  <div>
-                    <span className="clinic-eyebrow clinic-eyebrow-green">YOUR HISTORY</span>
-                    <h3 id="mobile-past-appointments">Past Appointments</h3>
-                  </div>
-                </div>
-                <p className="clinic-appointment-empty">
-                  Completed or cancelled mobile camp visits will appear here when appointment data is available.
-                </p>
+                <MobileCampAppointments />
               </section>
             </section>
           ) : appointmentOrigin === "clinics" ? (
@@ -6263,38 +6566,30 @@ export default function Clinics() {
                 </div>
               ) : (
                 <>
-                  <section className="clinic-appointment-group" aria-labelledby="clinic-upcoming-title">
-                    <div className="clinic-appointment-group-heading">
-                      <div>
-                        <span className="clinic-eyebrow clinic-eyebrow-green">NEXT ON YOUR SCHEDULE</span>
-                        <h3 id="clinic-upcoming-title">Upcoming</h3>
-                      </div>
-                      <span>{upcomingAppointments.length}</span>
-                    </div>
-                    {upcomingAppointments.length ? (
-                      <div className="clinic-appointment-grid">
-                        {upcomingAppointments.map(renderAppointmentCard)}
-                      </div>
-                    ) : (
-                      <p className="clinic-appointment-empty">You have no upcoming appointments.</p>
-                    )}
-                  </section>
-                  <section className="clinic-appointment-group" aria-labelledby="clinic-past-title">
-                    <div className="clinic-appointment-group-heading">
-                      <div>
-                        <span className="clinic-eyebrow clinic-eyebrow-green">YOUR HISTORY</span>
-                        <h3 id="clinic-past-title">Past Appointments</h3>
-                      </div>
-                      <span>{pastAppointments.length}</span>
-                    </div>
-                    {pastAppointments.length ? (
-                      <div className="clinic-appointment-grid">
-                        {pastAppointments.map(renderAppointmentCard)}
-                      </div>
-                    ) : (
-                      <p className="clinic-appointment-empty">No past appointments to show.</p>
-                    )}
-                  </section>
+                  {renderAppointmentGroup(
+                    "clinic-upcoming-title",
+                    "Upcoming",
+                    upcomingAppointments,
+                    "You have no upcoming appointments.",
+                  )}
+                  {renderAppointmentGroup(
+                    "clinic-completed-title",
+                    "Completed",
+                    completedAppointments,
+                    "You have no completed appointments.",
+                  )}
+                  {renderAppointmentGroup(
+                    "clinic-cancelled-title",
+                    "Cancelled",
+                    cancelledAppointments,
+                    "You have no cancelled appointments.",
+                  )}
+                  {renderAppointmentGroup(
+                    "clinic-other-title",
+                    "Other statuses",
+                    otherAppointments,
+                    "There are no other appointments to show.",
+                  )}
                 </>
               )}
             </section>
@@ -6329,38 +6624,30 @@ export default function Clinics() {
                   </div>
                 ) : (
                   <>
-                    <section className="clinic-appointment-group" aria-labelledby="telemedicine-upcoming-title">
-                      <div className="clinic-appointment-group-heading">
-                        <div>
-                          <span className="clinic-eyebrow clinic-eyebrow-green">NEXT ON YOUR SCHEDULE</span>
-                          <h3 id="telemedicine-upcoming-title">Upcoming</h3>
-                        </div>
-                        <span>{upcomingTelemedicineAppointments.length}</span>
-                      </div>
-                      {upcomingTelemedicineAppointments.length ? (
-                        <div className="clinic-appointment-grid">
-                          {upcomingTelemedicineAppointments.map(renderAppointmentCard)}
-                        </div>
-                      ) : (
-                        <p className="clinic-appointment-empty">You have no upcoming telemedicine appointments.</p>
-                      )}
-                    </section>
-                    <section className="clinic-appointment-group" aria-labelledby="telemedicine-past-title">
-                      <div className="clinic-appointment-group-heading">
-                        <div>
-                          <span className="clinic-eyebrow clinic-eyebrow-green">YOUR HISTORY</span>
-                          <h3 id="telemedicine-past-title">Past Appointments</h3>
-                        </div>
-                        <span>{pastTelemedicineAppointments.length}</span>
-                      </div>
-                      {pastTelemedicineAppointments.length ? (
-                        <div className="clinic-appointment-grid">
-                          {pastTelemedicineAppointments.map(renderAppointmentCard)}
-                        </div>
-                      ) : (
-                        <p className="clinic-appointment-empty">No past telemedicine appointments to show.</p>
-                      )}
-                    </section>
+                    {renderAppointmentGroup(
+                      "telemedicine-upcoming-title",
+                      "Upcoming",
+                      upcomingTelemedicineAppointments,
+                      "You have no upcoming telemedicine appointments.",
+                    )}
+                    {renderAppointmentGroup(
+                      "telemedicine-completed-title",
+                      "Completed",
+                      completedTelemedicineAppointments,
+                      "You have no completed telemedicine appointments.",
+                    )}
+                    {renderAppointmentGroup(
+                      "telemedicine-cancelled-title",
+                      "Cancelled",
+                      cancelledTelemedicineAppointments,
+                      "You have no cancelled telemedicine appointments.",
+                    )}
+                    {renderAppointmentGroup(
+                      "telemedicine-other-title",
+                      "Other statuses",
+                      otherTelemedicineAppointments,
+                      "There are no other telemedicine appointments to show.",
+                    )}
                   </>
                 )}
               </section>
@@ -6373,7 +6660,7 @@ export default function Clinics() {
         <AgoraDoctorCallModal
           isOpen={isCallOpen}
           appointmentId={selectedCallAppointment.id}
-          patientName={selectedCallAppointment.patientName}
+          doctorName={selectedCallAppointment.doctorName}
           appointmentStart={selectedCallAppointment.appointmentStart}
           appointmentEnd={selectedCallAppointment.appointmentEnd}
           onClose={() => {

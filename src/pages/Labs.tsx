@@ -25,6 +25,7 @@ import { supabase } from '../lib/supabase';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import labsHeroImage from '../assets/landing-service-labs.webp';
+import { preloadHeroImage } from '../lib/preloadHeroImage';
 
 import {
   getApprovedLabs,
@@ -64,24 +65,49 @@ interface Slot {
   start: string;
   end: string;
   capacity: number;
+  testCapacities: Record<string, number>;
+  remainingCapacity?: number;
 }
 
+const getIstDateTime = (timestamp = Date.now()) => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(timestamp));
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return {
+    date: `${values.year}-${values.month}-${values.day}`,
+    minutes:
+      Number(values.hour) * 60 +
+      Number(values.minute) +
+      Number(values.second) / 60,
+  };
+};
+
 const getToday = () => {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return getIstDateTime().date;
+};
+
+const isFutureSlot = (date: string, start: string, timestamp = Date.now()) => {
+  const current = getIstDateTime(timestamp);
+  return date > current.date || (date === current.date && toMinutes(start) > current.minutes);
 };
 
 const formatTime = (time: string) => {
   const [hours, minutes] = time.split(':').map(Number);
-  const date = new Date();
-  date.setHours(hours, minutes, 0, 0);
-  return date.toLocaleTimeString([], {
-    hour: '2-digit',
+  const date = new Date(Date.UTC(2000, 0, 1, hours, minutes));
+  return date.toLocaleTimeString('en-IN', {
+    timeZone: 'UTC',
+    hour: 'numeric',
     minute: '2-digit',
-  });
+    hour12: true,
+  }).toUpperCase();
 };
 
 const formatDate = (date: string) =>
@@ -137,6 +163,7 @@ const Labs: React.FC = () => {
     : pathSegments[3] === 'tests'
       ? 'tests'
       : 'profile';
+  if (routePage === 'landing') preloadHeroImage(labsHeroImage);
   const routeTestId = new URLSearchParams(location.search).get('testId') || '';
   const [view, setView] = useState<PageView>(routePage);
   const [bookingStep, setBookingStep] = useState<BookingStep>('collection');
@@ -154,6 +181,10 @@ const Labs: React.FC = () => {
   const [availability, setAvailability] = useState<LabAvailability[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [slotsError, setSlotsError] = useState('');
+  const [currentTime, setCurrentTime] = useState(Date.now());
+  const slotAvailabilityRequest = useRef(0);
 
   const [search, setSearch] = useState('');
   const [testSearch, setTestSearch] = useState('');
@@ -195,6 +226,20 @@ const Labs: React.FC = () => {
     (total, test) => total + Number(test.price || 0),
     0
   );
+  const visibleSlots = slots.filter((slot) =>
+    isFutureSlot(selectedDate, slot.start, currentTime)
+  );
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (selectedSlot && !isFutureSlot(selectedDate, selectedSlot.start, currentTime)) {
+      setSelectedSlot(null);
+    }
+  }, [currentTime, selectedDate, selectedSlot]);
 
   const categories = useMemo(
     () => [
@@ -506,7 +551,7 @@ const Labs: React.FC = () => {
     date: string,
     method: 'lab_visit' | 'home_collection'
   ): Slot[] => {
-    const day = new Date(`${date}T00:00:00`).getDay();
+    const day = new Date(`${date}T00:00:00Z`).getUTCDay();
 
     const testRows = selectedTestIds.map((testId) =>
       rows.filter(
@@ -532,8 +577,6 @@ const Labs: React.FC = () => {
 
       if (!duration || end <= start) return;
 
-      let commonCapacity = Number(row.max_bookings_per_slot);
-
       const matchingRows = testRows.slice(1).map((items) =>
         items.find(
           (item) =>
@@ -545,14 +588,28 @@ const Labs: React.FC = () => {
 
       if (matchingRows.some((item) => !item)) return;
 
-      matchingRows.forEach((item) => {
+      const testCapacities: Record<string, number> = {
+        [selectedTestIds[0]]: Number(row.max_bookings_per_slot),
+      };
+
+      matchingRows.forEach((item, index) => {
         if (item) {
-          commonCapacity = Math.min(
-            commonCapacity,
-            Number(item.max_bookings_per_slot)
+          testCapacities[selectedTestIds[index + 1]] = Number(
+            item.max_bookings_per_slot
           );
         }
       });
+
+      const configuredCapacities = Object.values(testCapacities);
+      if (
+        configuredCapacities.some(
+          (capacity) => !Number.isFinite(capacity) || capacity <= 0
+        )
+      ) {
+        return;
+      }
+
+      const commonCapacity = Math.min(...configuredCapacities);
 
       for (
         let current = start;
@@ -563,6 +620,7 @@ const Labs: React.FC = () => {
           start: toTime(current),
           end: toTime(current + duration),
           capacity: commonCapacity,
+          testCapacities,
         });
       }
     });
@@ -576,6 +634,90 @@ const Labs: React.FC = () => {
     return Array.from(unique.values()).sort(
       (a, b) => toMinutes(a.start) - toMinutes(b.start)
     );
+  };
+
+  const getAvailableSlots = async (
+    rows: LabAvailability[],
+    date: string,
+    method: 'lab_visit' | 'home_collection',
+    labId: string,
+    testIds: string[],
+    userId: string
+  ) => {
+    if (!userId) {
+      throw new Error('Please login to check lab slot availability.');
+    }
+
+    const now = Date.now();
+    const futureSlots = generateSlots(rows, date, method).filter((slot) =>
+      isFutureSlot(date, slot.start, now)
+    );
+    if (!futureSlots.length) return [];
+
+    const { data: bookings, error: bookingsError } = await supabase
+      .from('lab_bookings')
+      .select('id, patient_id, slot_start_time, slot_end_time')
+      .eq('lab_id', labId)
+      .eq('booking_date', date)
+      .eq('collection_method', method)
+      .eq('booking_status', 'confirmed');
+
+    if (bookingsError) throw bookingsError;
+
+    const bookingById = new Map(
+      (bookings || []).map((booking) => [
+        booking.id,
+        {
+          patientId: booking.patient_id,
+          slotKey: `${toMinutes(booking.slot_start_time)}-${toMinutes(booking.slot_end_time)}`,
+        },
+      ])
+    );
+    const bookingTests = await getBookingTests(Array.from(bookingById.keys()));
+    const bookingIdsBySlotAndTest = new Map<string, Set<string>>();
+    const userBookedSlots = new Set<string>();
+    const bookingsWithTests = new Set(
+      bookingTests.map((bookingTest) => bookingTest.booking_id)
+    );
+
+    if (Array.from(bookingById.keys()).some((bookingId) => !bookingsWithTests.has(bookingId))) {
+      throw new Error('Unable to verify the test details for existing bookings.');
+    }
+
+    bookingTests.forEach((bookingTest) => {
+      if (!testIds.includes(bookingTest.test_id)) return;
+
+      const booking = bookingById.get(bookingTest.booking_id);
+      if (!booking) return;
+
+      const slotAndTestKey = `${booking.slotKey}-${bookingTest.test_id}`;
+      const bookingIds = bookingIdsBySlotAndTest.get(slotAndTestKey) || new Set<string>();
+      bookingIds.add(bookingTest.booking_id);
+      bookingIdsBySlotAndTest.set(slotAndTestKey, bookingIds);
+
+      if (booking.patientId === userId) {
+        userBookedSlots.add(slotAndTestKey);
+      }
+    });
+
+    return futureSlots.flatMap((slot) => {
+      const slotKey = `${toMinutes(slot.start)}-${toMinutes(slot.end)}`;
+      if (testIds.some((testId) => userBookedSlots.has(`${slotKey}-${testId}`))) {
+        return [];
+      }
+
+      const remainingByTest = testIds.map((testId) => {
+        const capacity = slot.testCapacities[testId];
+        const bookedCount =
+          bookingIdsBySlotAndTest.get(`${slotKey}-${testId}`)?.size || 0;
+        return capacity - bookedCount;
+      });
+      const remainingCapacity = Math.min(...remainingByTest);
+
+      return remainingCapacity > 0
+        ? [{ ...slot, remainingCapacity }]
+        : [];
+    });
   };
 
   const loadAvailability = async () => {
@@ -606,20 +748,9 @@ const Labs: React.FC = () => {
       );
 
       setAvailability(rows);
-      const generated = generateSlots(
-        rows,
-        selectedDate,
-        collectionMethod
-      );
-      setSlots(generated);
+      setSlots([]);
       setBookingStep('collection');
       setView('booking');
-
-      if (!generated.length) {
-        setMessage(
-          'No common slots are configured for the selected tests and date.'
-        );
-      }
     } catch (err: any) {
       setError(err.message || 'Unable to load available slots.');
     } finally {
@@ -629,22 +760,73 @@ const Labs: React.FC = () => {
 
   // Refresh displayed slots when date or collection method changes
   useEffect(() => {
-    if (view !== 'booking' || !availability.length) return;
+    const requestId = ++slotAvailabilityRequest.current;
 
+    if (view !== 'booking' || !availability.length || !selectedLab) {
+      setSlots([]);
+      setSlotsLoading(false);
+      setSlotsError('');
+      return;
+    }
+
+    let active = true;
+    setSlots([]);
     setSelectedSlot(null);
+    setSlotsLoading(true);
+    setSlotsError('');
+    setError('');
 
-    const generated = generateSlots(
+    void getAvailableSlots(
       availability,
       selectedDate,
-      collectionMethod
-    );
+      collectionMethod,
+      selectedLab.id,
+      selectedTestIds,
+      patientId
+    )
+      .then((availableSlots) => {
+        if (active && requestId === slotAvailabilityRequest.current) {
+          setSlots(availableSlots);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active && requestId === slotAvailabilityRequest.current) {
+          const errorMessage =
+            err instanceof Error
+              ? `Unable to refresh slot availability: ${err.message}`
+              : 'Unable to refresh slot availability.';
+          setSlotsError(errorMessage);
+          setError(errorMessage);
+        }
+      })
+      .finally(() => {
+        if (active && requestId === slotAvailabilityRequest.current) {
+          setSlotsLoading(false);
+        }
+      });
 
-    setSlots(generated);
-  }, [selectedDate, collectionMethod, view, availability, selectedTestIds]);
+    return () => {
+      active = false;
+    };
+  }, [
+    selectedDate,
+    collectionMethod,
+    view,
+    availability,
+    selectedTestIds,
+    selectedLab,
+    patientId,
+  ]);
 
   const confirmBooking = async () => {
     if (!selectedLab || !selectedSlot || !patientId) {
       setError('Please select a time slot and login again.');
+      return;
+    }
+
+    if (!isFutureSlot(selectedDate, selectedSlot.start)) {
+      setSelectedSlot(null);
+      setError('Please select a future available time slot.');
       return;
     }
 
@@ -682,9 +864,27 @@ const Labs: React.FC = () => {
         patientPhone,
         selectedTests,
         capacity: selectedSlot.capacity,
+        testCapacities: selectedSlot.testCapacities,
       });
 
       setSuccessBooking(booking);
+      try {
+        const refreshedSlots = await getAvailableSlots(
+          availability,
+          selectedDate,
+          collectionMethod,
+          selectedLab.id,
+          selectedTestIds,
+          patientId
+        );
+        setSlots(refreshedSlots);
+      } catch (refreshError: unknown) {
+        setError(
+          refreshError instanceof Error
+            ? `Booking confirmed, but availability could not be refreshed: ${refreshError.message}`
+            : 'Booking confirmed, but availability could not be refreshed.'
+        );
+      }
       setView('confirmation');
     } catch (err: any) {
       setError(err.message || 'Booking failed. Please try again.');
@@ -1307,24 +1507,28 @@ const Labs: React.FC = () => {
         .labs-method .labs-muted { display:block; font-size:12px; }
         .labs-slot-grid {
           display:grid;
-          grid-template-columns:repeat(auto-fill,minmax(115px,1fr));
-          gap:9px;
+          grid-template-columns:repeat(2,minmax(0,1fr));
+          gap:8px;
           margin:12px 0 22px;
         }
         .labs-slot {
-          min-height:42px;
+          min-height:38px;
+          display:flex;
+          align-items:center;
+          justify-content:center;
           border:1px solid #e1e9e3;
           background:#fff;
-          padding:10px 8px;
+          padding:8px 5px;
           border-radius:10px;
           color:#42584a;
           cursor:pointer;
           font:inherit;
-          font-size:13px;
+          font-size:clamp(10px, 2.8vw, 12px);
           font-weight:700;
-          transition:background .16s ease, color .16s ease, border-color .16s ease;
+          white-space:nowrap;
+          transition:background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease;
         }
-        .labs-slot:hover:not(.selected) { border-color:#b7d8c2; background:#f4faf6; }
+        .labs-slot:hover:not(.selected) { border-color:#b7d8c2; background:#f4faf6; box-shadow:0 2px 8px rgba(20,70,43,.06); }
         .labs-slot.selected { background:var(--alakart-primary-green); color:#fff; border-color:var(--alakart-primary-green); }
         .labs-status {
           display:inline-flex;
@@ -2284,8 +2488,9 @@ const Labs: React.FC = () => {
                   <>
                     <h3>Select a date and time</h3>
                     <div className="labs-field">
-                      <label>Booking date</label>
+                      <label htmlFor="labs-booking-date">Booking date</label>
                       <input
+                        id="labs-booking-date"
                         type="date"
                         min={getToday()}
                         value={selectedDate}
@@ -2293,18 +2498,23 @@ const Labs: React.FC = () => {
                       />
                     </div>
                     <h3>Available time slots</h3>
-                    {slots.length === 0 ? (
-                      <p className="labs-muted">No slots available for this date and collection method.</p>
+                    {slotsLoading ? (
+                      <p className="labs-muted" role="status">Checking availability...</p>
+                    ) : slotsError ? (
+                      <p className="labs-muted" role="alert">Availability could not be checked. Please try again.</p>
+                    ) : visibleSlots.length === 0 ? (
+                      <p className="labs-muted" role="status">No available slots for this date</p>
                     ) : (
                       <div className="labs-slot-grid">
-                        {slots.map((slot) => (
+                        {visibleSlots.map((slot) => (
                           <button
                             type="button"
                             key={`${slot.start}-${slot.end}`}
                             className={`labs-slot ${selectedSlot?.start === slot.start ? 'selected' : ''}`}
+                            aria-label={`${formatTime(slot.start)} - ${formatTime(slot.end)}`}
                             onClick={() => setSelectedSlot(slot)}
                           >
-                            {formatTime(slot.start)}
+                            {formatTime(slot.start)} - {formatTime(slot.end)}
                           </button>
                         ))}
                       </div>
@@ -2312,7 +2522,11 @@ const Labs: React.FC = () => {
                     <button
                       type="button"
                       className="labs-primary-button"
-                      disabled={!selectedSlot}
+                      disabled={
+                        !selectedSlot ||
+                        slotsLoading ||
+                        !isFutureSlot(selectedDate, selectedSlot.start, currentTime)
+                      }
                       onClick={() => setBookingStep('patient')}
                     >
                       Continue to Patient Details

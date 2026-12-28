@@ -175,7 +175,7 @@ export default function DashboardFooter() {
               to="/"
               aria-label="Alakart home"
             >
-              <img src={abpLogo} alt="Alakart Bio Pharma" />
+              <img src={abpLogo} alt="Alakart Bio Pharma" loading="lazy" decoding="async" />
             </Link>
             <p>
               Connected access to healthcare services, wellness support, and

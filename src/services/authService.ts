@@ -214,8 +214,11 @@ export async function loginWithEmail(
 ) {
   const cleanEmail = email.trim().toLowerCase();
 
-  if (!cleanEmail || !password) {
-    throw new Error("Please enter email and password.");
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+    throw new Error("Please enter a valid email address.");
+  }
+  if (!password) {
+    throw new Error("Please enter your password.");
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -242,6 +245,88 @@ export async function loginWithEmail(
     throw new Error("Login did not return a valid session.");
   }
 
+  return data;
+}
+
+export async function sendLoginOtp(email: string) {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+    throw new Error("Please enter a valid email address.");
+  }
+
+  const { error } = await supabase.auth.signInWithOtp({
+    email: cleanEmail,
+    options: { shouldCreateUser: false },
+  });
+  if (error) throw error;
+}
+
+export async function verifyLoginOtp(email: string, token: string) {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanToken = token.trim();
+  if (
+    !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) ||
+    !/^\d{8}$/.test(cleanToken)
+  ) {
+    throw new Error("Please enter a valid email address and 8-digit code.");
+  }
+
+  const { data, error } = await supabase.auth.verifyOtp({
+    email: cleanEmail,
+    token: cleanToken,
+    type: "email",
+  });
+  if (error) throw error;
+  if (!data.user || !data.session) {
+    throw new Error("Sign-in code verification did not return a valid session.");
+  }
+  return data;
+}
+
+export async function sendPasswordResetOTP(email: string) {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+    throw new Error("Please enter a valid email address.");
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+    redirectTo: `${window.location.origin}/reset-password`,
+  });
+  if (error) throw error;
+}
+
+export async function verifyPasswordResetOTP(email: string, token: string) {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanToken = token.trim();
+  if (
+    !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) ||
+    !/^\d{8}$/.test(cleanToken)
+  ) {
+    throw new Error("Please enter a valid email address and 8-digit code.");
+  }
+
+  const { data, error } = await supabase.auth.verifyOtp({
+    email: cleanEmail,
+    token: cleanToken,
+    type: "recovery",
+  });
+  if (error) throw error;
+  if (!data.user || !data.session) {
+    throw new Error("Password recovery verification did not return a valid session.");
+  }
+  return data;
+}
+
+export async function updatePassword(password: string) {
+  if (!password || password.length < 6) {
+    throw new Error("Password must be at least 6 characters.");
+  }
+
+  const { data, error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+  if (!data.user) {
+    throw new Error("Password update did not return a valid user.");
+  }
   return data;
 }
 

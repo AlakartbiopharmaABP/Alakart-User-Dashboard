@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ArrowDown,
   Activity,
   BookOpenCheck,
   CalendarDays,
@@ -16,12 +15,15 @@ import {
   ShieldCheck,
   Star,
   Syringe,
-  Upload,
   type LucideIcon,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
-import healthVaultHeroImage from "../assets/health-vault-hero-desk.jpg";
-import { getCurrentUser } from "../services/homeService";
+import { preloadHeroImage } from "../lib/preloadHeroImage";
+import {
+  getCachedPromotionalBannerUrl,
+  getCurrentUser,
+  getPromotionalBanners,
+} from "../services/homeService";
 import {
   getBookingReports,
   getLabReportUrl,
@@ -44,6 +46,9 @@ const categories = [
   { label: "Vaccination", value: "vaccination", icon: Syringe },
   { label: "Other records", value: "other", icon: Activity },
 ];
+
+const VAULT_HERO_BANNER =
+  "banner_1797226423048_ABP_Digital_Health_Vault_Banner.png";
 
 const typeLabels: Record<string, string> = {
   prescription: "Prescription",
@@ -115,6 +120,13 @@ export default function Vault() {
   const [labReportsError, setLabReportsError] = useState("");
   const [openingReportId, setOpeningReportId] = useState<string | null>(null);
   const [reportActionError, setReportActionError] = useState("");
+  const [vaultBannerUrl, setVaultBannerUrl] = useState<string | null>(() =>
+    getCachedPromotionalBannerUrl(VAULT_HERO_BANNER),
+  );
+  const [vaultBannerStatus, setVaultBannerStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  if (vaultBannerUrl) preloadHeroImage(vaultBannerUrl);
 
   const loadDocuments = useCallback(async () => {
     setLoading(true);
@@ -187,6 +199,41 @@ export default function Vault() {
   useEffect(() => {
     void loadPatientLabReports();
   }, [loadPatientLabReports]);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadVaultBanner() {
+      try {
+        const banners = await getPromotionalBanners();
+        const banner = banners.find(
+          (item) => item.title === VAULT_HERO_BANNER,
+        );
+
+        if (!banner) {
+          console.warn(
+            `Vault hero banner was not found in Supabase Storage: ${VAULT_HERO_BANNER}`,
+          );
+          if (isActive) setVaultBannerStatus("error");
+          return;
+        }
+
+        if (isActive) {
+          preloadHeroImage(banner.image_url);
+          setVaultBannerUrl(banner.image_url);
+        }
+      } catch (err) {
+        console.error("Vault hero banner loading error:", err);
+        if (isActive) setVaultBannerStatus("error");
+      }
+    }
+
+    void loadVaultBanner();
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
 
   const filteredDocuments = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -683,182 +730,40 @@ export default function Vault() {
         .vault-hero {
           position: relative;
           isolation: isolate;
-          display: grid;
-          grid-template-columns: minmax(0, 1.12fr) minmax(310px, .88fr);
-          align-items: stretch;
-          gap: 26px;
-          width: min(1256px, calc(100vw - 64px));
-          min-height: 400px;
+          display: block;
+          width: min(1256px, calc(100vw - 32px));
+          aspect-ratio: 1983 / 793;
           margin: 0 0 30px 50%;
-          padding: 22px;
+          padding: 0;
           transform: translateX(-50%);
           overflow: hidden;
-          border: 1px solid rgba(255, 255, 255, .18);
-          border-radius: 24px;
-          background-color: #173b29;
+          border: 0;
+          border-radius: min(40px, 3.2vw);
+          background: #173b29;
           color: #fff;
-          box-shadow: 0 16px 38px rgba(22, 68, 42, .16);
+          box-shadow: none;
         }
-        .vault-hero::before,
-        .vault-hero::after {
+        .vault-hero img {
           position: absolute;
           inset: 0;
-          content: "";
-          pointer-events: none;
-        }
-        .vault-hero::before {
-          z-index: 0;
-          background-image: url(${healthVaultHeroImage});
-          background-position: center 65%;
-          background-size: cover;
-        }
-        .vault-hero::after {
-          z-index: 1;
-          background: linear-gradient(
-            90deg,
-            rgba(8, 39, 25, .95) 0%,
-            rgba(9, 43, 27, .9) 36%,
-            rgba(12, 48, 30, .44) 60%,
-            rgba(10, 39, 24, .1) 100%
-          );
-        }
-        .vault-hero-content {
-          position: relative;
-          z-index: 2;
-          display: flex;
-          max-width: 620px;
-          flex-direction: column;
-          justify-content: center;
-          padding: 30px 18px 30px 32px;
-        }
-        .vault-eyebrow {
-          display: inline-flex;
-          align-items: center;
-          gap: 9px;
-          color: rgba(255, 255, 255, .88);
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 1.8px;
-          text-transform: uppercase;
-        }
-        .vault-hero h1 {
-          margin: 15px 0 12px;
-          color: #fff;
-          font-size: clamp(38px, 4.2vw, 53px);
-          font-weight: 760;
-          letter-spacing: -2px;
-          line-height: .98;
-        }
-        .vault-hero p {
-          max-width: 570px;
-          margin: 0;
-          color: rgba(255, 255, 255, .9);
-          font-size: 15px;
-          line-height: 1.7;
-        }
-        .vault-hero-actions {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 12px;
-          margin-top: 23px;
-        }
-        .vault-hero-primary,
-        .vault-hero-secondary {
-          display: inline-flex;
-          min-height: 48px;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          padding: 0 18px;
-          border: 1px solid transparent;
-          border-radius: 999px;
-          font: inherit;
-          font-size: 13px;
-          font-weight: 750;
-          text-decoration: none;
-          transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
-        }
-        .vault-hero-primary {
-          background: #fff;
-          box-shadow: 0 8px 18px rgba(0, 0, 0, .16);
-          color: #173b29;
-          cursor: pointer;
-        }
-        .vault-hero-primary:hover {
-          transform: translateY(-2px);
-          background: #edf5ed;
-          box-shadow: 0 11px 22px rgba(0, 0, 0, .2);
-        }
-        .vault-hero-secondary {
-          border-color: rgba(255, 255, 255, .72);
-          background: rgba(255, 255, 255, .1);
-          color: #fff;
-          cursor: not-allowed;
-          opacity: .68;
-        }
-        .vault-hero-primary:focus-visible,
-        .vault-hero-secondary:focus-visible {
-          outline: 3px solid #fff;
-          outline-offset: 3px;
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+          object-position: center;
+          opacity: 1;
         }
         @media (max-width: 1000px) {
           .vault-container { width: calc(100vw - 48px); }
           .vault-hero {
-            width: calc(100vw - 48px);
-            grid-template-columns: minmax(0, 1.05fr) minmax(280px, .95fr);
-            min-height: 380px;
-            gap: 18px;
-            padding: 17px;
-          }
-          .vault-hero-content { padding: 24px 12px 24px 21px; }
-          .vault-hero::before { background-position: center 65%; }
-          .vault-hero::after {
-            background: linear-gradient(
-              90deg,
-              rgba(8, 39, 25, .94) 0%,
-              rgba(9, 43, 27, .86) 40%,
-              rgba(12, 48, 30, .5) 70%,
-              rgba(10, 39, 24, .2) 100%
-            );
+            width: calc(100vw - 32px);
           }
         }
         @media (max-width: 650px) {
           .vault-hero {
-            width: calc(100vw - 32px);
-            grid-template-columns: minmax(0, 1fr);
-            align-items: stretch;
-            min-height: auto;
-            gap: 14px;
+            width: calc(100vw - 16px);
             margin-bottom: 22px;
-            padding: 14px;
-            border-radius: 20px;
-          }
-          .vault-hero::before { background-position: 25% 50%; }
-          .vault-hero::after {
-            background: linear-gradient(
-              90deg,
-              rgba(8, 39, 25, .94) 0%,
-              rgba(9, 43, 27, .82) 62%,
-              rgba(10, 39, 24, .38) 100%
-            );
-          }
-          .vault-hero-content {
-            max-width: clamp(220px, 60%, 420px);
-            padding: 18px 10px 20px;
-          }
-          .vault-hero h1 {
-            margin: 12px 0 10px;
-            font-size: clamp(34px, 9.5vw, 45px);
-            letter-spacing: -1.2px;
-          }
-          .vault-hero p { max-width: 100%; font-size: 13px; }
-          .vault-hero-actions { gap: 9px; margin-top: 18px; }
-          .vault-hero-primary,
-          .vault-hero-secondary {
-            min-height: 42px;
-            padding: 0 13px;
-            font-size: 11px;
+            border-radius: min(40px, 3.2vw);
           }
         }
         .vault-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0 26px; }
@@ -1054,8 +959,7 @@ export default function Vault() {
           .vault-container { width: calc(100vw - 32px); }
         }
         @media (prefers-reduced-motion: reduce) {
-          .vault-card, .vault-category, .vault-skeleton,
-          .vault-hero-primary, .vault-hero-secondary {
+          .vault-card, .vault-category, .vault-skeleton, .vault-hero img {
             animation: none;
             transition: none;
           }
@@ -1064,29 +968,29 @@ export default function Vault() {
 
       <main className="vault-page">
         <div className="vault-container">
-          <section className="vault-hero" aria-labelledby="vault-hero-title">
-            <div className="vault-hero-content">
-              <div className="vault-eyebrow"><ShieldCheck size={15} /> YOUR HEALTH, ORGANIZED</div>
-              <h1 id="vault-hero-title">Your Health Vault</h1>
-              <p>
-                All your important health records, medical reports and prescriptions in one secure place. Access your health information whenever you need it.
-              </p>
-              <div className="vault-hero-actions">
-                <a className="vault-hero-primary" href="#vault-records">
-                  <ArrowDown size={16} aria-hidden="true" />
-                  View My Records
-                </a>
-                <button
-                  className="vault-hero-secondary"
-                  type="button"
-                  disabled
-                  title="Vault document uploads are not available yet."
-                >
-                  <Upload size={16} aria-hidden="true" />
-                  Upload Document
-                </button>
-              </div>
-            </div>
+          <section
+            className="vault-hero"
+            aria-label="ABP Digital Health Vault banner"
+            aria-busy={vaultBannerStatus === "loading"}
+          >
+            {vaultBannerUrl && vaultBannerStatus !== "error" && (
+              <img
+                src={vaultBannerUrl}
+                alt="ABP Digital Health Vault"
+                width={1983}
+                height={793}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                onLoad={() => setVaultBannerStatus("ready")}
+                onError={() => {
+                  console.error(
+                    `Failed to load Vault hero banner from Supabase Storage: ${VAULT_HERO_BANNER}`,
+                  );
+                  setVaultBannerStatus("error");
+                }}
+              />
+            )}
           </section>
 
           <section className="vault-stats">

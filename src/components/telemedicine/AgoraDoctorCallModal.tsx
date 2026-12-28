@@ -11,7 +11,7 @@ import { supabase } from "../../lib/supabase";
 type Props = {
     isOpen: boolean;
     appointmentId: string;
-    patientName?: string;
+    doctorName?: string;
     appointmentStart: string;
     appointmentEnd: string;
     onClose: () => void;
@@ -28,7 +28,7 @@ type TokenResponse = {
 export default function AgoraDoctorCallModal({
     isOpen,
     appointmentId,
-    patientName = "Patient",
+    doctorName = "Doctor",
     appointmentStart,
     appointmentEnd,
     onClose,
@@ -42,6 +42,7 @@ export default function AgoraDoctorCallModal({
     const endingRef = useRef(false);
     const mountedRef = useRef(true);
     const attemptRef = useRef(0);
+    const leaveCallRef = useRef<((notify?: boolean) => Promise<void>) | null>(null);
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -68,6 +69,9 @@ export default function AgoraDoctorCallModal({
         return () => {
             mountedRef.current = false;
             attemptRef.current += 1;
+            if (leaveCallRef.current) {
+                void leaveCallRef.current(false);
+            }
         };
     }, []);
 
@@ -153,10 +157,16 @@ export default function AgoraDoctorCallModal({
     }
 
     useEffect(() => {
+        leaveCallRef.current = leaveCall;
+    });
+
+    useEffect(() => {
         if (!isOpen || !joined || !validSlot) return;
 
         if (now >= endMs) {
-            void leaveCall();
+            if (leaveCallRef.current) {
+                void leaveCallRef.current();
+            }
         }
     }, [isOpen, joined, validSlot, now, endMs]);
 
@@ -389,6 +399,19 @@ export default function AgoraDoctorCallModal({
         return `${minutes}:${secondsPart}`;
     }
 
+    function formatAppointmentTime(timestamp: number) {
+        return new Intl.DateTimeFormat("en-IN", {
+            hour: "numeric",
+            minute: "2-digit",
+            timeZone: "Asia/Kolkata",
+        }).format(timestamp);
+    }
+
+    const remainingSeconds = validSlot
+        ? Math.max(0, Math.ceil((endMs - now) / 1000))
+        : 0;
+    const showEndWarning = joined && remainingSeconds > 0 && remainingSeconds <= 120;
+
     if (!isOpen) return null;
 
     return (
@@ -431,7 +454,7 @@ export default function AgoraDoctorCallModal({
                             Telemedicine Consultation
                         </h2>
                         <p style={{ fontSize: "14px", color: "#6b7280", marginTop: "6px" }}>
-                            Patient: {patientName}
+                            Doctor: {doctorName}
                         </p>
                     </div>
 
@@ -524,10 +547,41 @@ export default function AgoraDoctorCallModal({
                             }}
                         >
                             {now < startMs
-                                ? `Appointment starts at ${new Date(startMs).toLocaleTimeString()}`
+                                ? `Appointment starts at ${formatAppointmentTime(startMs)} IST`
                                 : now >= endMs
                                     ? "Appointment time has ended."
-                                    : `Appointment ends at ${new Date(endMs).toLocaleTimeString()}`}
+                                    : `Appointment ends at ${formatAppointmentTime(endMs)} IST`}
+                        </p>
+                    )}
+
+                    {joined && (
+                        <p
+                            role="timer"
+                            aria-live="off"
+                            style={{
+                                textAlign: "center",
+                                fontSize: "16px",
+                                fontWeight: 600,
+                            }}
+                        >
+                            Time remaining: {formatTime(remainingSeconds)}
+                        </p>
+                    )}
+
+                    {showEndWarning && (
+                        <p
+                            role="status"
+                            style={{
+                                borderRadius: "8px",
+                                backgroundColor: "#fff7ed",
+                                color: "#9a3412",
+                                padding: "12px",
+                                textAlign: "center",
+                                fontSize: "14px",
+                                fontWeight: 600,
+                            }}
+                        >
+                            Your consultation ends in {formatTime(remainingSeconds)}.
                         </p>
                     )}
 

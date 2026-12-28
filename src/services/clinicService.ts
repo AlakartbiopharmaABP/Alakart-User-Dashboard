@@ -34,6 +34,7 @@ export type ClinicDoctor = {
   verificationStatus: string | null;
   practiceTypes: PracticeType[];
   availability: DoctorAvailabilitySlot[];
+  availabilityLoadError?: string;
 };
 
 export type CreateAppointmentInput = {
@@ -133,12 +134,17 @@ function firstRelation<T>(relation: Relation<T>): T | null {
   return Array.isArray(relation) ? relation[0] ?? null : relation;
 }
 
-function localDateKey(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+function istDateKey(date = new Date()): string {
+  const dateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    dateParts.find((item) => item.type === type)?.value ?? "";
 
-  return `${year}-${month}-${day}`;
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 async function getAuthenticatedUserId(): Promise<string> {
@@ -486,32 +492,36 @@ export async function getClinicDoctors(): Promise<ClinicDoctor[]> {
 
   const doctorIds = rows.map((doctor) => doctor.id);
 
-  const { data: slotData, error: slotError } = await supabase
-    .from("doctor_availability_slots")
-    .select(`
-      id,
-      doctor_id,
-      slot_date,
-      start_time,
-      end_time,
-      practice_type
-    `)
-    .in("doctor_id", doctorIds)
-    .eq("is_booked", false)
-    .gte("slot_date", localDateKey())
-    .order("slot_date", { ascending: true })
-    .order("start_time", { ascending: true });
+  let availabilityLoadError: string | undefined;
+  let slots: DoctorAvailabilitySlot[] = [];
 
-  if (slotError) {
-    console.error(
-      "Failed to fetch doctor availability:",
-      slotError.message,
-    );
+  try {
+    const { data: slotData, error: slotError } = await supabase
+      .from("doctor_availability_slots")
+      .select(`
+        id,
+        doctor_id,
+        slot_date,
+        start_time,
+        end_time,
+        practice_type
+      `)
+      .in("doctor_id", doctorIds)
+      .eq("is_booked", false)
+      .gte("slot_date", istDateKey())
+      .order("slot_date", { ascending: true })
+      .order("start_time", { ascending: true });
 
-    throw new Error(slotError.message);
+    if (slotError) {
+      throw slotError;
+    }
+
+    slots = (slotData ?? []) as DoctorAvailabilitySlot[];
+  } catch (error: unknown) {
+    availabilityLoadError =
+      error instanceof Error ? error.message : "Unknown availability error.";
+    console.error("Failed to fetch doctor availability:", error);
   }
-
-  const slots = (slotData ?? []) as DoctorAvailabilitySlot[];
 
   return rows.map((doctor) => {
     const practiceSetting = firstRelation(
@@ -539,6 +549,7 @@ export async function getClinicDoctors(): Promise<ClinicDoctor[]> {
       practiceTypes: practiceSetting
         ? [practiceSetting.practice_type]
         : [],
+      availabilityLoadError,
       availability: slots.filter(
         (slot) =>
           slot.doctor_id === doctor.id &&
