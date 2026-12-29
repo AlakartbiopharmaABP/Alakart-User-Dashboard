@@ -6,6 +6,7 @@ import medihubTelemedicineImage from "../assets/medihub-telemedicine.jpg";
 import clinicsServiceImage from "../assets/landing-service-clinics.webp";
 import labsServiceImage from "../assets/landing-service-labs.webp";
 import hospitalsServiceImage from "../assets/landing-service-hospitals.webp";
+import pharmacyServiceImage from "../assets/shopping-hero.jpg";
 
 import {
   ArrowLeft,
@@ -19,6 +20,7 @@ import {
   Banknote,
   MapPin,
   Hospital,
+  Pill,
   Search,
   ShieldCheck,
   Stethoscope,
@@ -521,6 +523,15 @@ export default function Clinics() {
       className: "hospital",
       view: "hospitals" as const,
       icon: Hospital,
+    },
+    {
+      title: "Pharmacy",
+      description: "Find nearby pharmacies and order medicines with doorstep delivery.",
+      image: pharmacyServiceImage,
+      imageAlt: "Pharmacist reviewing medicine products in a pharmacy",
+      className: "pharmacy",
+      view: "pharmacy" as const,
+      icon: Pill,
     },
   ];
 
@@ -1401,7 +1412,7 @@ export default function Clinics() {
 
         .clinics-services {
           display: grid;
-          grid-template-columns: repeat(6, minmax(0, 1fr));
+          grid-template-columns: repeat(3, minmax(0, 1fr));
           gap: 16px;
           width: min(1256px, calc(100vw - 64px));
           margin: 34px 0 0 50%;
@@ -1445,7 +1456,7 @@ export default function Clinics() {
           --service-border: #dcebe1;
           width: 100%;
           display: grid;
-          grid-column: span 2;
+          grid-column: auto;
           grid-template-columns: minmax(0, 1fr);
           grid-template-rows: auto 1fr auto;
           min-height: 350px;
@@ -1490,6 +1501,12 @@ export default function Clinics() {
           --service-tint: #faeeee;
           --service-accent: #a45454;
           --service-border: #efd4d4;
+        }
+
+        .clinics-service-card.pharmacy {
+          --service-tint: #eaf5f2;
+          --service-accent: #347969;
+          --service-border: #cfe5df;
         }
 
         .clinics-service-card:hover {
@@ -1615,14 +1632,6 @@ export default function Clinics() {
 
         .clinics-service-card:hover .clinics-arrow svg {
           transform: translateX(3px);
-        }
-
-        .clinics-services > .clinics-service-card:nth-last-child(2) {
-          grid-column: 2 / span 2;
-        }
-
-        .clinics-services > .clinics-service-card:last-child {
-          grid-column: 4 / span 2;
         }
 
         .clinics-listing-heading {
@@ -2364,17 +2373,6 @@ export default function Clinics() {
             grid-column: auto;
           }
 
-          .clinics-services > .clinics-service-card:nth-last-child(2),
-          .clinics-services > .clinics-service-card:last-child {
-            grid-column: auto;
-            width: 100%;
-          }
-
-          .clinics-services > .clinics-service-card:last-child {
-            width: calc(50% - 8px);
-            grid-column: 1 / -1;
-            justify-self: center;
-          }
         }
 
         @media (max-width: 600px) {
@@ -2460,12 +2458,6 @@ export default function Clinics() {
             font-size: 11px;
             padding: 7px 10px;
             margin: 0 16px 15px;
-          }
-
-          .clinics-services > .clinics-service-card:nth-last-child(2),
-          .clinics-services > .clinics-service-card:last-child {
-            grid-column: auto;
-            width: 100%;
           }
 
           .clinics-subhead {
@@ -5048,6 +5040,8 @@ export default function Clinics() {
                         navigate('/clinics/labs');
                       } else if (service.view === "hospitals") {
                         navigate('/clinics/hospitals');
+                      } else if (service.view === "pharmacy") {
+                        navigate("/pharmacy");
                       } else {
                         if (service.view === "telemedicine") {
                           setSearch("");

@@ -71,7 +71,7 @@ export default function Navbar({
         { label: "Breathe", path: "/breathe-better" },
         { label: "Vault", path: "/vault" },
         { label: "Shop", path: "/shop" },
-        { label: "MediHub", path: "/clinics" },
+        { label: "Consult", path: "/clinics" },
 
     ];
 

@@ -21,6 +21,7 @@ import {
   getGeoStates,
 } from "../services/geoLocationService";
 import LanguagePicker from "../components/LanguagePicker";
+import brandLogo from "../assets/abap-logo-transparent.png";
 
 type RegistrationField =
   | "fullName"
@@ -396,17 +397,123 @@ export default function Register() {
     <div className="register-page">
       <style>{`
         .register-page {
+          height: 100vh;
+          height: 100dvh;
           min-height: 100vh;
-          display: flex;
-          align-items: center;
-          padding: 12px 24px;
-          background: linear-gradient(145deg, #f1f8e9 0%, #e8f4ed 100%);
+          min-height: 100dvh;
+          display: grid;
+          grid-template-columns: minmax(360px, .92fr) minmax(0, 1.08fr);
+          gap: 18px;
+          overflow: hidden;
+          padding: 24px;
+          background: #f3f7f4;
           color: #17352a;
+          font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+
+        .register-form-panel {
+          grid-column: 2;
+          grid-row: 1;
+          min-width: 0;
+          min-height: 0;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          padding: clamp(18px, 3vw, 44px);
         }
 
         .register-shell {
           width: min(980px, 100%);
           margin: 0 auto;
+        }
+
+        .register-visual {
+          grid-column: 1;
+          grid-row: 1;
+          position: relative;
+          isolation: isolate;
+          min-width: 0;
+          min-height: 0;
+          overflow: hidden;
+          border-radius: 28px;
+          background: #15583f;
+          color: #fff;
+        }
+
+        .register-visual::after {
+          position: absolute;
+          z-index: -1;
+          inset: 0;
+          background:
+            linear-gradient(180deg, rgb(9 53 42 / 28%) 0%, rgb(10 54 43 / 38%) 42%, rgb(8 43 37 / 82%) 100%),
+            linear-gradient(90deg, rgb(15 83 60 / 42%), rgb(15 83 60 / 18%) 74%);
+          content: "";
+        }
+
+        .register-visual-image {
+          position: absolute;
+          z-index: -2;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: center;
+        }
+
+        .register-visual-content {
+          position: relative;
+          z-index: 1;
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          justify-content: space-between;
+          padding: clamp(28px, 4vw, 56px);
+        }
+
+        .register-visual-brand {
+          display: inline-flex;
+          align-items: center;
+          gap: 12px;
+          padding: 9px 16px 9px 10px;
+          border: 1px solid rgb(255 255 255 / 62%);
+          border-radius: 17px;
+          background: rgb(255 255 255 / 94%);
+          box-shadow: 0 8px 24px rgb(10 42 27 / 12%);
+          color: #173d2d;
+        }
+
+        .register-visual-brand img {
+          width: 58px;
+          height: 36px;
+          object-fit: contain;
+        }
+
+        .register-visual-brand strong {
+          font-size: 16px;
+          line-height: 1.1;
+          letter-spacing: -.02em;
+        }
+
+        .register-visual-copy {
+          max-width: 480px;
+          margin: auto 0;
+          padding: 72px 0 60px;
+        }
+
+        .register-visual-copy h2 {
+          margin: 0;
+          font-size: clamp(40px, 5vw, 66px);
+          font-weight: 650;
+          letter-spacing: -.055em;
+          line-height: 1.04;
+        }
+
+        .register-visual-copy p {
+          max-width: 390px;
+          margin: 20px 0 0;
+          color: rgb(255 255 255 / 87%);
+          font-size: clamp(15px, 1.5vw, 18px);
+          line-height: 1.7;
         }
 
         .register-header {
@@ -449,16 +556,18 @@ export default function Register() {
         }
 
         .register-heading h1 {
-          color: #102e20;
-          font-size: clamp(26px, 3vw, 32px);
-          font-weight: 750;
-          letter-spacing: -0.035em;
+          color: #183d2e;
+          font-size: clamp(30px, 3vw, 38px);
+          font-weight: 720;
+          letter-spacing: -0.045em;
+          line-height: 1.12;
         }
 
         .register-heading p {
-          margin-top: 5px;
-          color: #63796c;
+          margin-top: 10px;
+          color: #687970;
           font-size: 14px;
+          line-height: 1.6;
         }
 
         .register-progress {
@@ -498,10 +607,10 @@ export default function Register() {
 
         .register-field label {
           display: block;
-          margin-bottom: 6px;
-          color: #476655;
-          font-size: 14px;
-          font-weight: 700;
+          margin-bottom: 8px;
+          color: #344f40;
+          font-size: 12px;
+          font-weight: 750;
         }
 
         .register-field label span {
@@ -543,13 +652,13 @@ export default function Register() {
           border: 0;
           outline: 0;
           background: transparent;
-          color: #294a36;
+          color: #183d2e;
           font: inherit;
-          font-size: 15px;
+          font-size: 14px;
         }
 
         .register-input-wrap input::placeholder {
-          color: #91aa9c;
+          color: #9aa9a0;
           opacity: 1;
         }
 
@@ -563,7 +672,7 @@ export default function Register() {
         }
 
         .register-select-wrap select:invalid {
-          color: #91aa9c;
+          color: #9aa9a0;
         }
 
         .register-select-wrap > svg {
@@ -623,17 +732,20 @@ export default function Register() {
 
         .register-submit {
           display: flex;
-          width: 100%;
-          min-height: 62px;
+          width: 94%;
+          max-width: 520px;
+          min-height: 56px;
           align-items: center;
           justify-content: center;
-          gap: 12px;
+          gap: 10px;
           margin-top: 6px;
-          border-radius: 19px;
+          border-radius: 17px;
           background: linear-gradient(105deg, var(--alakart-primary-green-hover), var(--alakart-primary-green));
           color: #fff;
-          font-size: 17px;
-          font-weight: 750;
+          font-family: inherit;
+          font-size: 14px;
+          font-weight: 800;
+          justify-self: center;
           box-shadow: 0 10px 20px rgb(0 104 37 / 17%);
           cursor: pointer;
           transition: transform 150ms ease, box-shadow 150ms ease;
@@ -689,7 +801,7 @@ export default function Register() {
         .register-login-link {
           margin-top: 1px;
           color: #63796c;
-          font-size: 15px;
+          font-size: 13px;
           text-align: center;
         }
 
@@ -710,10 +822,45 @@ export default function Register() {
           text-align: center;
         }
 
-        @media (max-width: 700px) {
+        @media (max-width: 900px) and (min-width: 761px) {
+          .register-page {
+            grid-template-columns: minmax(260px, .78fr) minmax(0, 1fr);
+            gap: 12px;
+            padding: 16px;
+          }
+
+          .register-form-panel {
+            padding: 24px 18px;
+          }
+
+          .register-card {
+            grid-template-columns: minmax(0, 1fr);
+          }
+
+          .register-visual-content {
+            padding: 28px;
+          }
+        }
+
+        @media (max-width: 760px) {
           .register-page {
             display: block;
+            height: auto;
+            min-height: 100vh;
+            min-height: 100dvh;
+            overflow: visible;
+            padding: 0;
+          }
+
+          .register-form-panel {
+            min-height: 100vh;
+            min-height: 100dvh;
+            overflow: visible;
             padding: 20px 14px 18px;
+          }
+
+          .register-visual {
+            display: none;
           }
 
           .register-header {
@@ -726,15 +873,6 @@ export default function Register() {
             width: 50px;
             height: 54px;
             border-radius: 17px;
-          }
-
-          .register-heading h1 {
-            font-size: 25px;
-          }
-
-          .register-heading p {
-            margin-top: 6px;
-            font-size: 13px;
           }
 
           .register-progress {
@@ -753,13 +891,13 @@ export default function Register() {
           }
 
           .register-field label {
-            margin-bottom: 9px;
-            font-size: 14px;
+            margin-bottom: 8px;
+            font-size: 12px;
           }
 
           .register-field-row {
             display: grid;
-            grid-template-columns: minmax(100px, 0.58fr) minmax(0, 1.42fr);
+            grid-template-columns: minmax(0, 1fr);
             gap: 12px;
           }
 
@@ -772,7 +910,7 @@ export default function Register() {
 
           .register-input-wrap input,
           .register-input-wrap select {
-            font-size: 15px;
+            font-size: 14px;
           }
 
           .register-input-wrap > svg {
@@ -791,14 +929,14 @@ export default function Register() {
           }
 
           .register-submit {
-            min-height: 62px;
+            min-height: 56px;
             margin-top: 25px;
-            border-radius: 21px;
-            font-size: 17px;
+            border-radius: 18px;
+            font-size: 14px;
           }
 
           .register-login-link {
-            font-size: 14px;
+            font-size: 13px;
           }
 
           .register-footer {
@@ -808,7 +946,7 @@ export default function Register() {
         }
 
         @media (max-width: 360px) {
-          .register-page {
+          .register-form-panel {
             padding-right: 10px;
             padding-left: 10px;
           }
@@ -824,9 +962,10 @@ export default function Register() {
           }
         }
 
-        @media (min-width: 701px) and (max-height: 720px) {
-          .register-page {
-            align-items: flex-start;
+        @media (min-width: 761px) and (max-height: 720px) {
+          .register-form-panel {
+            padding-top: 12px;
+            padding-bottom: 12px;
           }
 
           .register-header {
@@ -847,7 +986,8 @@ export default function Register() {
           }
         }
       `}</style>
-      <div className="register-shell">
+      <section className="register-form-panel" aria-label="Registration form">
+        <div className="register-shell">
         <header className="register-header">
           <div className="register-language-picker">
             <LanguagePicker />
@@ -1303,6 +1443,24 @@ export default function Register() {
 
         <footer className="register-footer">© 2026 Alakart Bio Pharma Pvt. Ltd.</footer>
       </div>
+      </section>
+      <aside className="register-visual" aria-labelledby="register-visual-heading">
+        <img
+          className="register-visual-image"
+          src="/assets/registration-healthcare.jpg"
+          alt="Indian female doctor wearing a white coat and stethoscope"
+        />
+        <div className="register-visual-content">
+          <div className="register-visual-brand">
+            <img src={brandLogo} alt="Alakart" />
+            <strong>Alakart</strong>
+          </div>
+          <div className="register-visual-copy">
+            <h2 id="register-visual-heading">Join Alakart</h2>
+            <p>Your trusted partner for health and everyday wellness.</p>
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }

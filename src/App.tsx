@@ -33,6 +33,7 @@ import PrivacyData from "./pages/PrivacyData";
 import HelpFAQ from "./pages/HelpFAQ";
 import ContactUs from "./pages/ContactUs";
 import PublicLanding from "./pages/PublicLanding";
+import Pharmacy from "./pages/Pharmacy";
 
 function RootRoute() {
   const {
@@ -277,6 +278,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <Shop />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/pharmacy/:pharmacyId?/:view?"
+            element={
+              <ProtectedRoute>
+                <Pharmacy />
               </ProtectedRoute>
             }
           />
