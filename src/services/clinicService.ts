@@ -14,7 +14,7 @@ export type DoctorAvailabilitySlot = {
   slot_date: string;
   start_time: string;
   end_time: string;
-  practice_type: AppointmentType;
+  practice_type: PracticeType;
 };
 
 export type ClinicDoctor = {
@@ -132,6 +132,12 @@ type DoctorProfileRow = {
 
 function firstRelation<T>(relation: Relation<T>): T | null {
   return Array.isArray(relation) ? relation[0] ?? null : relation;
+}
+
+function isValidPracticeType(practiceType: unknown): practiceType is PracticeType {
+  return practiceType === "clinic" ||
+    practiceType === "telemedicine" ||
+    practiceType === "both";
 }
 
 function istDateKey(date = new Date()): string {
@@ -550,13 +556,17 @@ export async function getClinicDoctors(): Promise<ClinicDoctor[]> {
         ? [practiceSetting.practice_type]
         : [],
       availabilityLoadError,
-      availability: slots.filter(
-        (slot) =>
-          slot.doctor_id === doctor.id &&
-          (practiceSetting?.practice_type === "both" ||
-            practiceSetting?.practice_type ===
-              slot.practice_type),
-      ),
+      availability: slots.filter((slot) => {
+        if (slot.doctor_id !== doctor.id) return false;
+        if (!isValidPracticeType(slot.practice_type)) return false;
+
+        if (!practiceSetting) {
+          return true;
+        }
+
+        return practiceSetting.practice_type === "both" ||
+          practiceSetting.practice_type === slot.practice_type;
+      }),
     };
   });
 }
