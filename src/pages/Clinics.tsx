@@ -79,6 +79,7 @@ type View =
 
 type SystemFilter = "All" | "AYUSH" | "Modern Medicine";
 type PracticeMode = Exclude<PracticeType, "both">;
+type ClinicAppointmentTab = "upcoming" | "completed" | "cancelled" | "other";
 type SelectedDoctor = ClinicDoctor & { activePracticeType: PracticeMode };
 type ConfirmedClinicBooking = {
   appointmentId: string;
@@ -273,7 +274,18 @@ function isUpcomingAppointment(appointment: PatientAppointment) {
 }
 
 function supportsPracticeType(doctor: ClinicDoctor, practiceType: PracticeMode) {
-  return doctor.practiceTypes.includes(practiceType) || doctor.practiceTypes.includes("both");
+  return !doctor.practiceTypes?.length ||
+    doctor.practiceTypes.includes(practiceType) ||
+    doctor.practiceTypes.includes("both");
+}
+
+function slotSupportsPracticeMode(
+  slot: DoctorAvailabilitySlot,
+  practiceType: PracticeMode,
+) {
+  return practiceType === "telemedicine"
+    ? slot.practice_type === "telemedicine" || slot.practice_type === "both"
+    : slot.practice_type === "clinic";
 }
 
 function matchesSystem(doctor: ClinicDoctor, filter: SystemFilter) {
@@ -342,6 +354,10 @@ export default function Clinics() {
   const [confirmedClinicBooking, setConfirmedClinicBooking] = useState<ConfirmedClinicBooking | null>(null);
   const [confirmedTelemedicineBooking, setConfirmedTelemedicineBooking] = useState<ConfirmedClinicBooking | null>(null);
   const [appointments, setAppointments] = useState<PatientAppointment[]>([]);
+  const [selectedClinicAppointmentTab, setSelectedClinicAppointmentTab] =
+    useState<ClinicAppointmentTab>("upcoming");
+  const [selectedTelemedicineAppointmentTab, setSelectedTelemedicineAppointmentTab] =
+    useState<ClinicAppointmentTab>("upcoming");
   const [selectedAppointment, setSelectedAppointment] =
     useState<PatientAppointment | null>(null);
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
@@ -607,7 +623,9 @@ export default function Clinics() {
   });
 
   const bookingSlots = selectedDoctor
-    ? selectedDoctor.availability.filter((slot) => slot.practice_type === selectedDoctor.activePracticeType)
+    ? selectedDoctor.availability.filter((slot) =>
+        slotSupportsPracticeMode(slot, selectedDoctor.activePracticeType),
+      )
     : [];
   const upcomingPracticeSlots = getUpcomingSlotsInIST(bookingSlots);
   const dateOptions = getISTDateOptions(upcomingPracticeSlots);
@@ -635,6 +653,35 @@ export default function Clinics() {
       !isUpcomingAppointment(appointment),
     )
     .sort((a, b) => `${b.appointmentDate}T${b.startTime}`.localeCompare(`${a.appointmentDate}T${a.startTime}`));
+  const clinicAppointmentTabs = [
+    {
+      id: "upcoming",
+      label: "Upcoming",
+      appointments: upcomingAppointments,
+      emptyMessage: "You have no upcoming appointments.",
+    },
+    {
+      id: "completed",
+      label: "Completed",
+      appointments: completedAppointments,
+      emptyMessage: "You have no completed appointments.",
+    },
+    {
+      id: "cancelled",
+      label: "Cancelled",
+      appointments: cancelledAppointments,
+      emptyMessage: "You have no cancelled appointments.",
+    },
+    {
+      id: "other",
+      label: "Other",
+      appointments: otherAppointments,
+      emptyMessage: "There are no other appointments to show.",
+    },
+  ] as const;
+  const activeClinicAppointmentTab = clinicAppointmentTabs.find(
+    (tab) => tab.id === selectedClinicAppointmentTab,
+  ) ?? clinicAppointmentTabs[0];
   const telemedicineAppointments = appointments.filter((appointment) =>
     ["telemedicine", "online"].includes(appointment.appointmentType.toLowerCase()),
   );
@@ -658,6 +705,35 @@ export default function Clinics() {
       !isUpcomingAppointment(appointment),
     )
     .sort((a, b) => `${b.appointmentDate}T${b.startTime}`.localeCompare(`${a.appointmentDate}T${a.startTime}`));
+  const telemedicineAppointmentTabs = [
+    {
+      id: "upcoming",
+      label: "Upcoming",
+      appointments: upcomingTelemedicineAppointments,
+      emptyMessage: "You have no upcoming telemedicine appointments.",
+    },
+    {
+      id: "completed",
+      label: "Completed",
+      appointments: completedTelemedicineAppointments,
+      emptyMessage: "You have no completed telemedicine appointments.",
+    },
+    {
+      id: "cancelled",
+      label: "Cancelled",
+      appointments: cancelledTelemedicineAppointments,
+      emptyMessage: "You have no cancelled telemedicine appointments.",
+    },
+    {
+      id: "other",
+      label: "Other statuses",
+      appointments: otherTelemedicineAppointments,
+      emptyMessage: "There are no other telemedicine appointments to show.",
+    },
+  ] as const;
+  const activeTelemedicineAppointmentTab = telemedicineAppointmentTabs.find(
+    (tab) => tab.id === selectedTelemedicineAppointmentTab,
+  ) ?? telemedicineAppointmentTabs[0];
 
   const directoryStatus = isLoadingDoctors ? (
     <div className="clinics-empty" role="status">
@@ -708,7 +784,9 @@ export default function Clinics() {
 
   function openBooking(doctor: ClinicDoctor, practiceType: PracticeMode) {
     const selected = { ...doctor, activePracticeType: practiceType };
-    const availableSlots = selected.availability.filter((slot) => slot.practice_type === practiceType);
+    const availableSlots = selected.availability.filter((slot) =>
+      slotSupportsPracticeMode(slot, practiceType),
+    );
     const futureSlots = getUpcomingSlotsInIST(availableSlots);
     const firstDate = getISTDateOptions(futureSlots)[0]?.key ?? "";
 
@@ -871,8 +949,10 @@ export default function Clinics() {
       !selectedDoctor ||
       !selectedDate ||
       !selectedAvailability ||
-      selectedAvailability.practice_type !==
-      selectedDoctor.activePracticeType
+      !slotSupportsPracticeMode(
+        selectedAvailability,
+        selectedDoctor.activePracticeType,
+      )
     ) {
       setBookingError(
         "Select a doctor, date, and available time slot before confirming.",
@@ -939,7 +1019,7 @@ export default function Clinics() {
         const refreshedSlot = refreshedDoctor?.availability.find(
           (slot) =>
             slot.id === selectedAvailability.id &&
-            slot.practice_type === "telemedicine",
+            slotSupportsPracticeMode(slot, "telemedicine"),
         );
         const slotIsStillAvailable =
           refreshedSlot?.slot_date === selectedDate.key &&
@@ -1245,32 +1325,6 @@ export default function Clinics() {
           )}
         </div>
       </article>
-    );
-  }
-
-  function renderAppointmentGroup(
-    headingId: string,
-    title: string,
-    appointmentsInGroup: PatientAppointment[],
-    emptyMessage: string,
-  ) {
-    return (
-      <section className="clinic-appointment-group" aria-labelledby={headingId}>
-        <div className="clinic-appointment-group-heading">
-          <div>
-            <span className="clinic-eyebrow clinic-eyebrow-green">APPOINTMENT STATUS</span>
-            <h3 id={headingId}>{title}</h3>
-          </div>
-          <span>{appointmentsInGroup.length}</span>
-        </div>
-        {appointmentsInGroup.length ? (
-          <div className="clinic-appointment-grid">
-            {appointmentsInGroup.map(renderAppointmentCard)}
-          </div>
-        ) : (
-          <p className="clinic-appointment-empty">{emptyMessage}</p>
-        )}
-      </section>
     );
   }
 
@@ -3965,6 +4019,62 @@ export default function Clinics() {
           margin: 0 0 32px;
         }
 
+        .clinic-appointment-tabs {
+          display: flex;
+          gap: 8px;
+          margin: 0 0 22px;
+          overflow-x: auto;
+          padding: 2px 2px 10px;
+          scrollbar-width: thin;
+        }
+
+        .clinic-appointment-tab {
+          display: inline-flex;
+          flex: 0 0 auto;
+          align-items: center;
+          gap: 9px;
+          min-height: 42px;
+          padding: 8px 14px;
+          border: 1px solid #dce8df;
+          border-radius: 999px;
+          background: #fff;
+          color: #355342;
+          font: inherit;
+          font-size: 14px;
+          font-weight: 700;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+
+        .clinic-appointment-tab.active {
+          border-color: #1c6842;
+          background: #1c6842;
+          color: #fff;
+        }
+
+        .clinic-appointment-tab-count {
+          display: inline-grid;
+          min-width: 22px;
+          height: 22px;
+          padding: 0 5px;
+          place-items: center;
+          border-radius: 999px;
+          background: #e7f1e9;
+          color: #286343;
+          font-size: 12px;
+          line-height: 1;
+        }
+
+        .clinic-appointment-tab.active .clinic-appointment-tab-count {
+          background: rgba(255, 255, 255, .2);
+          color: #fff;
+        }
+
+        .clinic-appointment-tab:focus-visible {
+          outline: 3px solid #8fc5a3;
+          outline-offset: 2px;
+        }
+
         @media (max-width: 620px) {
           .clinics-patient-appointments {
             padding: 20px 15px;
@@ -5503,7 +5613,9 @@ export default function Clinics() {
                   <div className="clinic-doctor-grid">
                     {filteredDoctors.map((doctor) => {
                       const nextSlot = getUpcomingSlotsInIST(
-                        doctor.availability.filter((slot) => slot.practice_type === "telemedicine"),
+                        doctor.availability.filter((slot) =>
+                          slotSupportsPracticeMode(slot, "telemedicine"),
+                        ),
                       )[0];
                       const location = [doctor.city, doctor.state].filter(Boolean).join(", ");
                       return (
@@ -6552,37 +6664,30 @@ export default function Clinics() {
                     Try again
                   </button>
                 </div>
-              ) : appointments.length === 0 ? (
-                <div className="clinic-directory-empty">
-                  <span className="clinic-empty-icon"><CalendarDays size={24} aria-hidden="true" /></span>
-                  <h3>No appointments yet</h3>
-                  <p>Once you book a consultation, it will appear here.</p>
-                </div>
               ) : (
                 <>
-                  {renderAppointmentGroup(
-                    "clinic-upcoming-title",
-                    "Upcoming",
-                    upcomingAppointments,
-                    "You have no upcoming appointments.",
-                  )}
-                  {renderAppointmentGroup(
-                    "clinic-completed-title",
-                    "Completed",
-                    completedAppointments,
-                    "You have no completed appointments.",
-                  )}
-                  {renderAppointmentGroup(
-                    "clinic-cancelled-title",
-                    "Cancelled",
-                    cancelledAppointments,
-                    "You have no cancelled appointments.",
-                  )}
-                  {renderAppointmentGroup(
-                    "clinic-other-title",
-                    "Other statuses",
-                    otherAppointments,
-                    "There are no other appointments to show.",
+                  <nav className="clinic-appointment-tabs" aria-label="Appointment status">
+                    {clinicAppointmentTabs.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={`clinic-appointment-tab${selectedClinicAppointmentTab === tab.id ? " active" : ""}`}
+                        aria-pressed={selectedClinicAppointmentTab === tab.id}
+                        onClick={() => setSelectedClinicAppointmentTab(tab.id)}
+                      >
+                        <span>{tab.label}</span>
+                        <span className="clinic-appointment-tab-count">{tab.appointments.length}</span>
+                      </button>
+                    ))}
+                  </nav>
+                  {activeClinicAppointmentTab.appointments.length ? (
+                    <div className="clinic-appointment-grid">
+                      {activeClinicAppointmentTab.appointments.map(renderAppointmentCard)}
+                    </div>
+                  ) : (
+                    <p className="clinic-appointment-empty">
+                      {activeClinicAppointmentTab.emptyMessage}
+                    </p>
                   )}
                 </>
               )}
@@ -6618,29 +6723,28 @@ export default function Clinics() {
                   </div>
                 ) : (
                   <>
-                    {renderAppointmentGroup(
-                      "telemedicine-upcoming-title",
-                      "Upcoming",
-                      upcomingTelemedicineAppointments,
-                      "You have no upcoming telemedicine appointments.",
-                    )}
-                    {renderAppointmentGroup(
-                      "telemedicine-completed-title",
-                      "Completed",
-                      completedTelemedicineAppointments,
-                      "You have no completed telemedicine appointments.",
-                    )}
-                    {renderAppointmentGroup(
-                      "telemedicine-cancelled-title",
-                      "Cancelled",
-                      cancelledTelemedicineAppointments,
-                      "You have no cancelled telemedicine appointments.",
-                    )}
-                    {renderAppointmentGroup(
-                      "telemedicine-other-title",
-                      "Other statuses",
-                      otherTelemedicineAppointments,
-                      "There are no other telemedicine appointments to show.",
+                    <nav className="clinic-appointment-tabs" aria-label="Telemedicine appointment status">
+                      {telemedicineAppointmentTabs.map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          className={`clinic-appointment-tab${selectedTelemedicineAppointmentTab === tab.id ? " active" : ""}`}
+                          aria-pressed={selectedTelemedicineAppointmentTab === tab.id}
+                          onClick={() => setSelectedTelemedicineAppointmentTab(tab.id)}
+                        >
+                          <span>{tab.label}</span>
+                          <span className="clinic-appointment-tab-count">{tab.appointments.length}</span>
+                        </button>
+                      ))}
+                    </nav>
+                    {activeTelemedicineAppointmentTab.appointments.length ? (
+                      <div className="clinic-appointment-grid">
+                        {activeTelemedicineAppointmentTab.appointments.map(renderAppointmentCard)}
+                      </div>
+                    ) : (
+                      <p className="clinic-appointment-empty">
+                        {activeTelemedicineAppointmentTab.emptyMessage}
+                      </p>
                     )}
                   </>
                 )}
