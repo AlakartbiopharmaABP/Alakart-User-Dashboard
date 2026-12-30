@@ -32,7 +32,6 @@ import OnboardingScreen from "./pages/OnboardingScreen";
 import PrivacyData from "./pages/PrivacyData";
 import HelpFAQ from "./pages/HelpFAQ";
 import ContactUs from "./pages/ContactUs";
-import PublicLanding from "./pages/PublicLanding";
 import Pharmacy from "./pages/Pharmacy";
 
 function RootRoute() {
@@ -52,7 +51,7 @@ function RootRoute() {
     );
   }
 
-  if (!isAuthenticated) return <PublicLanding />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
 
   if (
     doshaAssessmentStatus === "idle" ||

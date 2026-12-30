@@ -21,7 +21,7 @@ import {
   getGeoStates,
 } from "../services/geoLocationService";
 import LanguagePicker from "../components/LanguagePicker";
-import brandLogo from "../assets/abap-logo-transparent.png";
+import userLoginBg from "../assets/user-login-bg.jpg";
 
 type RegistrationField =
   | "fullName"
@@ -397,46 +397,38 @@ export default function Register() {
     <div className="register-page">
       <style>{`
         .register-page {
-          height: 100vh;
-          height: 100dvh;
           min-height: 100vh;
           min-height: 100dvh;
-          display: grid;
-          grid-template-columns: minmax(360px, .92fr) minmax(0, 1.08fr);
-          gap: 18px;
-          overflow: hidden;
-          padding: 24px;
-          background: #f3f7f4;
-          color: #17352a;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 28px 16px;
+          background:
+            linear-gradient(135deg, rgba(240, 249, 255, 0.72) 0%, rgba(236, 253, 245, 0.68) 100%),
+            url(${userLoginBg}) center / cover no-repeat fixed;
+          color: #0F294A;
           font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
 
         .register-form-panel {
-          grid-column: 2;
-          grid-row: 1;
-          min-width: 0;
-          min-height: 0;
-          overflow-y: auto;
-          overscroll-behavior: contain;
-          padding: clamp(18px, 3vw, 44px);
-        }
-
-        .register-shell {
-          width: min(980px, 100%);
+          width: 100%;
+          max-width: 780px;
           margin: 0 auto;
         }
 
-        .register-visual {
-          grid-column: 1;
-          grid-row: 1;
-          position: relative;
-          isolation: isolate;
-          min-width: 0;
-          min-height: 0;
-          overflow: hidden;
+        .register-shell {
+          width: 100%;
+          margin: 0 auto;
+          background: rgba(255, 255, 255, 0.96);
+          border: 1px solid #ffffff;
           border-radius: 28px;
-          background: #15583f;
-          color: #fff;
+          padding: 28px 32px;
+          box-shadow: 0 24px 60px rgba(15, 41, 74, 0.16);
+          backdrop-filter: blur(18px);
+        }
+
+        .register-visual {
+          display: none;
         }
 
         .register-visual::after {
@@ -1444,23 +1436,6 @@ export default function Register() {
         <footer className="register-footer">© 2026 Alakart Bio Pharma Pvt. Ltd.</footer>
       </div>
       </section>
-      <aside className="register-visual" aria-labelledby="register-visual-heading">
-        <img
-          className="register-visual-image"
-          src="/assets/registration-healthcare.jpg"
-          alt="Indian female doctor wearing a white coat and stethoscope"
-        />
-        <div className="register-visual-content">
-          <div className="register-visual-brand">
-            <img src={brandLogo} alt="Alakart" />
-            <strong>Alakart</strong>
-          </div>
-          <div className="register-visual-copy">
-            <h2 id="register-visual-heading">Join Alakart</h2>
-            <p>Your trusted partner for health and everyday wellness.</p>
-          </div>
-        </div>
-      </aside>
     </div>
   );
 }
