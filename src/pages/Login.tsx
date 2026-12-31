@@ -67,7 +67,10 @@ export default function Login() {
     } catch (err) {
       setLoginError(
         err instanceof Error
-          ? err.message.toLowerCase().includes("email not confirmed")
+          ? err.message.includes("separate email")
+            ? err.message
+            : err.message.toLowerCase().includes("email not confirmed") ||
+                err.message.toLowerCase().includes("verify your email")
             ? t("auth.emailNotConfirmed")
             : err.message.toLowerCase().includes("invalid login credentials")
               ? t("auth.credentialsInvalid")
@@ -135,8 +138,12 @@ export default function Login() {
       setSuccessMessage("");
       await verifyLoginOtp(email, otp);
       navigate("/", { replace: true });
-    } catch {
-      setLoginError(t("auth.codeInvalid"));
+    } catch (err) {
+      setLoginError(
+        err instanceof Error && err.message.includes("separate email")
+          ? err.message
+          : t("auth.codeInvalid")
+      );
     } finally {
       setLoginLoading(false);
       loginInProgress.current = false;

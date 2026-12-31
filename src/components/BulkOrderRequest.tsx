@@ -230,6 +230,7 @@ export default function BulkOrderRequest({
             <div className="bulk-order-alert error" role="alert">{error}</div>
           ) : pendingOrder && !isOrderingAgain ? (
             <div className="bulk-order-status-card">
+              {success && <div className="bulk-order-alert success" role="status">{success}</div>}
               <span className="bulk-order-status-pill">Request pending</span>
               <h3>Your bulk order request is awaiting acknowledgement.</h3>
               <p>Requested quantity: <strong>{pendingOrder.quantity}</strong></p>

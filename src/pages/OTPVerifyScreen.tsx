@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { useTranslation } from "react-i18next";
 import { LoaderCircle } from "lucide-react";
 import PasswordRecoveryLayout from "../components/PasswordRecoveryLayout";
+import { useAuth } from "../context/AuthContext";
 import { verifyPasswordResetOTP } from "../services/authService";
 
 function getNotice(state: unknown) {
@@ -22,6 +23,7 @@ export default function OTPVerifyScreen() {
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { markPasswordRecovery } = useAuth();
   const email = searchParams.get("email")?.trim().toLowerCase() ?? "";
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
@@ -47,6 +49,7 @@ export default function OTPVerifyScreen() {
       setError("");
       setNotice("");
       await verifyPasswordResetOTP(email, otp);
+      markPasswordRecovery();
       navigate("/reset-password", { replace: true });
     } catch {
       setError(t("auth.recoveryOtpInvalid"));

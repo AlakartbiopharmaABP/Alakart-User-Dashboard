@@ -185,7 +185,10 @@ async function getEdgeFunctionErrorMessage(
       message = body.error || body.message || message;
     } catch {
       try {
-        message = await error.context.clone().text();
+        const text = await error.context.clone().text();
+        if (text.trim()) {
+          message = text;
+        }
       } catch {
         // Keep original error message.
       }

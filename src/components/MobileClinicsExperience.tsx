@@ -86,13 +86,40 @@ function formatCampTime(value: string) {
   return minutes === null ? value : formatTime(minutes);
 }
 
-function getAppointmentSlots(startTime: string, endTime: string): AppointmentSlot[] {
+function getAppointmentSlots(
+  startTime: string,
+  endTime: string,
+  scheduledDate?: string,
+): AppointmentSlot[] {
   const start = parseTime(startTime);
   const end = parseTime(endTime);
   if (start === null || end === null || end <= start) return [];
 
+  let minMinute = start;
+  if (scheduledDate) {
+    const now = new Date();
+    const istToday = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
+    if (scheduledDate === istToday) {
+      const istTimeParts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(now);
+      const hour = Number(istTimeParts.find((p) => p.type === "hour")?.value ?? 0);
+      const minute = Number(istTimeParts.find((p) => p.type === "minute")?.value ?? 0);
+      minMinute = Math.max(start, hour * 60 + minute + 1);
+    }
+  }
+
   const slots: AppointmentSlot[] = [];
   for (let minute = start; minute + 15 <= end; minute += 15) {
+    if (minute < minMinute) continue;
     slots.push({
       value: `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`,
       label: `${formatTime(minute)} – ${formatTime(minute + 15)}`,
@@ -796,7 +823,7 @@ export default function MobileClinicsExperience() {
   ]);
 
   const slots = selectedCamp
-    ? getAppointmentSlots(selectedCamp.startTime, selectedCamp.endTime)
+    ? getAppointmentSlots(selectedCamp.startTime, selectedCamp.endTime, selectedCamp.scheduledDate)
     : [];
   const knownBookedSlots = useMemo(
     () =>

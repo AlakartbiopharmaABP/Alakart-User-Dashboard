@@ -252,7 +252,7 @@ export default function ProfileSupportTickets({
         );
       })
       .finally(() => {
-        if (active) setAppointmentsLoading(false);
+        setAppointmentsLoading(false);
       });
 
     return () => {
@@ -412,6 +412,11 @@ export default function ProfileSupportTickets({
       });
 
       requestKeyRef.current = null;
+      setSubject("");
+      setDescription("");
+      setCategory("Account");
+      setAppointmentId("");
+      setParentTicket(null);
       setSelectedTicketSummary(createdTicket);
       setTicketDetails(null);
       setCreationNotice(

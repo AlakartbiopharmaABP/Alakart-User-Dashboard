@@ -1,6 +1,26 @@
 
 import { supabase } from "../lib/supabase";
 
+const PARTNER_ROLE_LABELS: Record<string, string> = {
+  lab: "Lab",
+  doctor: "Doctor",
+  hospital: "Hospital",
+  pharmacy: "Pharmacy",
+};
+
+export async function assertUserPortalAccess(): Promise<void> {
+  const { data, error } = await supabase.rpc("get_my_portal_roles");
+  if (error || !Array.isArray(data)) return;
+  const roles = data as string[];
+  const partnerRole = roles.find((r) => r in PARTNER_ROLE_LABELS);
+  if (partnerRole && !roles.includes("user")) {
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    throw new Error(
+      `This email is already used as a ${PARTNER_ROLE_LABELS[partnerRole]} account. Please use a separate email for your User account.`
+    );
+  }
+}
+
 // REGISTER
 export async function registerWithEmail(
   fullName: string,
@@ -152,6 +172,8 @@ export async function verifySignupOtp(
     throw new Error("Email verification failed. Please try again.");
   }
 
+  await assertUserPortalAccess();
+
   const metadata = data.user.user_metadata ?? {};
 
   // Save profile only after successful email verification.
@@ -177,6 +199,7 @@ export async function verifySignupOtp(
 
   if (profileError) {
     console.error("Profile creation failed:", profileError.message);
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
     throw new Error(
       "Email verified, but profile creation failed: " +
       profileError.message
@@ -245,6 +268,8 @@ export async function loginWithEmail(
     throw new Error("Login did not return a valid session.");
   }
 
+  await assertUserPortalAccess();
+
   return data;
 }
 
@@ -280,6 +305,9 @@ export async function verifyLoginOtp(email: string, token: string) {
   if (!data.user || !data.session) {
     throw new Error("Sign-in code verification did not return a valid session.");
   }
+
+  await assertUserPortalAccess();
+
   return data;
 }
 

@@ -76,7 +76,13 @@ export default function AgoraDoctorCallModal({
     }, []);
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) {
+            attemptRef.current += 1;
+            if (leaveCallRef.current) {
+                void leaveCallRef.current(false);
+            }
+            return;
+        }
 
         const updateTime = () => setNow(Date.now());
         updateTime();
@@ -353,7 +359,7 @@ export default function AgoraDoctorCallModal({
                 }
             }
         } finally {
-            if (mountedRef.current) {
+            if (mountedRef.current && attemptRef.current === attemptId) {
                 setLoading(false);
             }
         }

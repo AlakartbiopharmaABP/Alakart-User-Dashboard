@@ -74,24 +74,32 @@ export default function SitaChat({ onClose, userId }: SitaChatProps) {
   const [userName, setUserName] = useState("there");
 
 useEffect(() => {
+  let isMounted = true;
+
   async function loadUserName() {
-    const user = await getCurrentUser();
+    try {
+      const user = await getCurrentUser();
+      if (!isMounted || !user) return;
 
-    if (!user) return;
+      const metadata = user.user_metadata;
 
-    const metadata = user.user_metadata;
+      const name =
+        metadata?.full_name ||
+        metadata?.name ||
+        metadata?.display_name ||
+        user.email?.split("@")[0] ||
+        "there";
 
-    const name =
-      metadata?.full_name ||
-      metadata?.name ||
-      metadata?.display_name ||
-      user.email?.split("@")[0] ||
-      "there";
-
-    setUserName(name);
+      setUserName(name);
+    } catch (err) {
+      console.error("Failed to load user name:", err);
+    }
   }
 
   void loadUserName();
+  return () => {
+    isMounted = false;
+  };
 }, []);
 
   // Select and validate medical report
@@ -150,18 +158,32 @@ useEffect(() => {
     setError("");
 
     try {
-      const response = await fetch(CHAT_API_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message,
-          user_id: userId,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 60000);
 
-      const data: ChatAPIResponse = await response.json();
+      let response: Response;
+      try {
+        response = await fetch(CHAT_API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            message,
+            user_id: userId,
+          }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      let data: ChatAPIResponse = {};
+      try {
+        data = (await response.json()) as ChatAPIResponse;
+      } catch {
+        data = {};
+      }
 
       if (!response.ok) {
         throw new Error(
@@ -238,7 +260,12 @@ useEffect(() => {
         clearTimeout(timeoutId);
       }
 
-      const data: OCRResponse = await response.json();
+      let data: OCRResponse = {};
+      try {
+        data = (await response.json()) as OCRResponse;
+      } catch {
+        data = {};
+      }
 
       if (!response.ok) {
         throw new Error(

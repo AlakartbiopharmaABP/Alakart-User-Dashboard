@@ -1211,10 +1211,7 @@ export default function Clinics() {
   }
 
   function handleBack() {
-    if (
-      view === "book" &&
-      (bookingLoading || pendingPaymentOrder)
-    ) {
+    if (view === "book" && bookingLoading) {
       return;
     }
 
@@ -1224,6 +1221,7 @@ export default function Clinics() {
     }
 
     if (view === "book" || view === "doctor") {
+      setPendingPaymentOrder(null);
       setView(selectedDoctor?.activePracticeType === "clinic" ? "clinics" : "telemedicine");
       setSelectedSlot("");
       setBookingMessage("");
@@ -5051,10 +5049,7 @@ export default function Clinics() {
             className="clinics-back"
             type="button"
             onClick={handleBack}
-            disabled={
-              view === "book" &&
-              (bookingLoading || Boolean(pendingPaymentOrder))
-            }
+            disabled={view === "book" && bookingLoading}
             aria-label="Go back"
             title="Go back"
           >
@@ -5354,7 +5349,9 @@ export default function Clinics() {
               ) : (
                 <div className="clinic-doctor-grid">
                   {filteredClinicDoctors.map((doctor) => {
-                    const nextSlot = doctor.availability.find((slot) => slot.practice_type === "clinic");
+                    const nextSlot = getUpcomingSlotsInIST(
+                      doctor.availability.filter((slot) => slot.practice_type === "clinic"),
+                    )[0];
                     const location = [doctor.city, doctor.state].filter(Boolean).join(", ");
                     return (
                       <article key={doctor.id} className="clinic-doctor-card">
@@ -6088,8 +6085,9 @@ export default function Clinics() {
                 <button
                   type="button"
                   className="clinic-booking-back"
-                  disabled={bookingLoading || Boolean(pendingPaymentOrder)}
+                  disabled={bookingLoading}
                   onClick={() => {
+                    setPendingPaymentOrder(null);
                     if (clinicBookingStep === 1) {
                       setView("clinics");
                     } else {
@@ -6385,8 +6383,9 @@ export default function Clinics() {
                 <button
                   type="button"
                   className="clinic-booking-back"
-                  disabled={bookingLoading || Boolean(pendingPaymentOrder)}
+                  disabled={bookingLoading}
                   onClick={() => {
+                    setPendingPaymentOrder(null);
                     if (telemedicineBookingStep === 1) {
                       setView("telemedicine");
                     } else {

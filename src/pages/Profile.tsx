@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   Activity,
@@ -1410,6 +1410,17 @@ function EditProfileScreen({
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState("");
   const [saveError, setSaveError] = useState("");
+  const syncedProfileIdRef = useRef<string | null>(profile?.id ?? null);
+
+  useEffect(() => {
+    if (!profile) return;
+    if (syncedProfileIdRef.current !== profile.id) {
+      syncedProfileIdRef.current = profile.id;
+      const nextFields = getProfileEditFields(profile);
+      setInitialFields(nextFields);
+      setFields(nextFields);
+    }
+  }, [profile]);
 
   const updates = buildProfileUpdates(initialFields, fields);
   const ageValue = fields.age.trim();

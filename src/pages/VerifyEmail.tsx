@@ -69,11 +69,13 @@ export default function VerifyEmail() {
     verificationInProgressRef.current = true;
     setError("");
     setSuccess("");
+    let succeeded = false;
     try {
       setLoading(true);
 
       await verifySignupOtp(email, code);
 
+      succeeded = true;
       setSuccess(t("auth.emailVerified"));
 
       redirectTimeoutRef.current = window.setTimeout(() => {
@@ -90,8 +92,10 @@ export default function VerifyEmail() {
       );
       triggerShake();
     } finally {
-      setLoading(false);
-      verificationInProgressRef.current = false;
+      if (!succeeded) {
+        setLoading(false);
+        verificationInProgressRef.current = false;
+      }
     }
   }
 

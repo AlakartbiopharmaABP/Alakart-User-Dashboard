@@ -316,7 +316,15 @@ export default function Vault() {
     () => new Set(labReports.map((report) => report.report_file_path).filter(Boolean)),
     [labReports],
   );
-  const visibleVaultDocuments = activeCategory === "lab_report"
+  const documentPaths = useMemo(
+    () => new Set(documents.map((doc) => doc.file_path).filter(Boolean)),
+    [documents],
+  );
+  const uniqueLabReportsCount = useMemo(
+    () => labReports.filter((report) => !report.report_file_path || !documentPaths.has(report.report_file_path)).length,
+    [labReports, documentPaths],
+  );
+  const visibleVaultDocuments = (activeCategory === "lab_report" || activeCategory === "all")
     ? filteredDocuments.filter((doc) => !doc.file_path || !labReportPaths.has(doc.file_path))
     : filteredDocuments;
 
@@ -997,7 +1005,7 @@ export default function Vault() {
             <div className="vault-stat">
               <div className="vault-stat-icon total"><Files size={21} /></div>
               <div>
-                <strong>{loading || labReportsLoading ? "—" : documents.length + labReports.length}</strong>
+                <strong>{loading || labReportsLoading ? "—" : documents.length + uniqueLabReportsCount}</strong>
                 <span>Total documents</span>
               </div>
             </div>
@@ -1119,7 +1127,7 @@ export default function Vault() {
               <>
                 <div className="vault-results">
                   <span>
-                    {visibleVaultDocuments.length + (activeCategory === "lab_report" ? visibleLabReports.length : 0)} document(s) found
+                    {visibleVaultDocuments.length + ((activeCategory === "lab_report" || activeCategory === "all") ? visibleLabReports.length : 0)} document(s) found
                   </span>
                   <span>{sortOrder === "newest" ? "Latest first" : "Oldest first"}</span>
                 </div>
@@ -1205,7 +1213,7 @@ export default function Vault() {
                     );
                   })}
 
-                  {visibleVaultDocuments.length === 0 && activeCategory !== "lab_report" && (
+                  {visibleVaultDocuments.length === 0 && activeCategory !== "lab_report" && (activeCategory !== "all" || visibleLabReports.length === 0) && (
                     <div className="vault-empty">
                       <div className="vault-empty-icon"><FolderOpen /></div>
                       <h3>
@@ -1236,7 +1244,7 @@ export default function Vault() {
                   )}
                 </div>
 
-                {activeCategory === "lab_report" && (
+                {(activeCategory === "lab_report" || (activeCategory === "all" && (labReportsLoading || labReportsError || visibleLabReports.length > 0))) && (
                   <div className="vault-grid">
                     {labReportsLoading ? (
                       <div className="vault-skeleton-grid" role="status" aria-label="Loading published lab reports">

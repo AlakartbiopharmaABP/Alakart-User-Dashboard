@@ -27,7 +27,10 @@ export default function Navbar({
     const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
     useEffect(() => {
-        if (!isLocationModalOpen) return;
+        if (!isLocationModalOpen) {
+            setIsDetectingLocation(false);
+            return;
+        }
 
         function handleKeyDown(event: KeyboardEvent) {
             if (event.key === "Escape") setIsLocationModalOpen(false);

@@ -420,6 +420,8 @@ export default function Pharmacy() {
   useEffect(() => {
     if (!pharmacyId || isCartPage || isPrescriptionPage || !canShowCatalog) return;
     let cancelled = false;
+    setLoadingProducts(true);
+    setProductsError("");
     void getPharmacyProducts(pharmacyId)
       .then((nextProducts) => {
         if (!cancelled) setProducts(nextProducts);
@@ -706,7 +708,13 @@ export default function Pharmacy() {
         setProducts(latest);
         setCart(currentCart);
         persistCart(currentCart, toPersistedPharmacy(selected), selected.id);
-        throw new Error("Product availability, stock or price changed. Review the refreshed cart before submitting.");
+        const msg = currentCart.length === 0
+          ? "Product availability, stock or price changed. Your cart was cleared because those items are no longer available."
+          : "Product availability, stock or price changed. Review the refreshed cart before submitting.";
+        if (currentCart.length === 0) {
+          setCheckoutError(msg);
+        }
+        throw new Error(msg);
       }
 
       const total = currentCart.reduce((sum, entry) => sum + entry.product.price * entry.quantity, 0);

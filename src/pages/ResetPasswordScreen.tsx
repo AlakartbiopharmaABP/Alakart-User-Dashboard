@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
@@ -19,6 +19,18 @@ export default function ResetPasswordScreen() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const submitting = useRef(false);
+  const redirectTimerRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
   async function finishRecovery() {
     if (submitting.current) return;
     submitting.current = true;
@@ -64,8 +76,15 @@ export default function ResetPasswordScreen() {
       updated = true;
       setPasswordUpdated(true);
       setSuccess(t("auth.passwordUpdated"));
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 800));
+      await new Promise<void>((resolve) => {
+        redirectTimerRef.current = window.setTimeout(() => {
+          redirectTimerRef.current = null;
+          resolve();
+        }, 800);
+      });
+      if (!isMountedRef.current) return;
       await signOut();
+      if (!isMountedRef.current) return;
       navigate("/login", { replace: true });
     } catch (updateError) {
       if (updated) {

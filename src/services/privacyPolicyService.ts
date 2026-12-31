@@ -12,7 +12,7 @@ export async function getActivePrivacyPolicies(): Promise<PrivacyPolicy[]> {
     .from("privacy_policies")
     .select("*")
     .eq("is_active", true)
-    .order("sort_order", { ascending: false });
+    .order("sort_order", { ascending: true });
 
   if (error) throw error;
   return data ?? [];

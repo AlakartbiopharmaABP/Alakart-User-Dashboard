@@ -228,7 +228,9 @@ export default function WeatherWellnessModal({
   const secondaryDosha = visibleDoshaProfile?.secondary_dosha ?? null;
 
   function isDoshaActive(value: Dosha | "tridoshic") {
-    if (value === "tridoshic") return false;
+    if (value === "tridoshic") {
+      return (primaryDosha as string | null) === "tridoshic";
+    }
     return value === primaryDosha || value === secondaryDosha;
   }
 

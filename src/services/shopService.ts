@@ -38,7 +38,8 @@ export async function getShopProducts(): Promise<ShopProduct[]> {
       dosage,
       usage_instructions,
       ingredients,
-      marketplace_links
+      marketplace_links,
+      created_at
     `)
     .eq("is_active", true)
     .order("created_at", { ascending: false });

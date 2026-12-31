@@ -119,30 +119,44 @@ function getNextReminder(
       return;
     }
 
-    if (frequency === "weekly" && reminder.days_of_week?.length) {
-      const days = new Set(
-        reminder.days_of_week.filter(
-          (day) => Number.isInteger(day) && day >= 0 && day <= 6,
-        ),
-      );
-      for (let offset = 0; offset < 7; offset += 1) {
-        const date = new Date(now);
-        date.setDate(date.getDate() + offset);
-        date.setHours(hour, minute, 0, 0);
-        if (days.has(date.getDay()) && date > now) {
-          occurrences.push({ reminder, date });
-          break;
+    if (frequency === "weekly") {
+      if (reminder.days_of_week?.length) {
+        const days = new Set(
+          reminder.days_of_week.filter(
+            (day) => Number.isInteger(day) && day >= 0 && day <= 6,
+          ),
+        );
+        for (let offset = 0; offset < 7; offset += 1) {
+          const date = new Date(now);
+          date.setDate(date.getDate() + offset);
+          date.setHours(hour, minute, 0, 0);
+          if (days.has(date.getDay()) && date > now) {
+            occurrences.push({ reminder, date });
+            break;
+          }
         }
+      } else {
+        const date = new Date(now);
+        date.setHours(hour, minute, 0, 0);
+        if (date <= now) date.setDate(date.getDate() + 7);
+        occurrences.push({ reminder, date });
       }
       return;
     }
 
-    if (frequency === "custom" && reminder.custom_date) {
-      const datePart = reminder.custom_date.slice(0, 10);
-      const date = new Date(`${datePart}T00:00:00`);
-      if (Number.isNaN(date.getTime())) return;
-      date.setHours(hour, minute, 0, 0);
-      if (date > now) occurrences.push({ reminder, date });
+    if (frequency === "custom") {
+      if (reminder.custom_date) {
+        const datePart = reminder.custom_date.slice(0, 10);
+        const date = new Date(`${datePart}T00:00:00`);
+        if (Number.isNaN(date.getTime())) return;
+        date.setHours(hour, minute, 0, 0);
+        if (date > now) occurrences.push({ reminder, date });
+      } else {
+        const date = new Date(now);
+        date.setHours(hour, minute, 0, 0);
+        if (date <= now) date.setDate(date.getDate() + 1);
+        occurrences.push({ reminder, date });
+      }
     }
   });
 

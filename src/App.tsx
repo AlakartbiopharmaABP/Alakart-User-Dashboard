@@ -165,6 +165,16 @@ function DoshaStatusScreen({
   );
 }
 
+function SitaChatRoute() {
+  const { user } = useAuth();
+  return (
+    <SitaChat
+      onClose={() => window.history.back()}
+      userId={user?.id ?? ""}
+    />
+  );
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -333,10 +343,7 @@ function App() {
             path="/sita"
             element={
               <ProtectedRoute>
-                <SitaChat
-                  onClose={() => window.history.back()}
-                  userId=""
-                />
+                <SitaChatRoute />
               </ProtectedRoute>
             }
           />

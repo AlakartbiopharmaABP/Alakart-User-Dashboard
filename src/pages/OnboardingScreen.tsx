@@ -54,18 +54,10 @@ function withBirthMonth(dateOfBirth: unknown, birthMonth: string) {
   const day = Number(dayText);
   if (!Number.isInteger(month) || month < 1 || month > 12) return null;
 
-  const date = new Date(0);
-  date.setUTCFullYear(year, month - 1, day);
-  date.setUTCHours(0, 0, 0, 0);
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null;
-  }
+  const maxDayInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const clampedDay = Math.min(day, maxDayInMonth);
 
-  return `${yearText}-${String(month).padStart(2, "0")}-${dayText}`;
+  return `${yearText}-${String(month).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
 }
 
 function getMetadataString(value: unknown) {

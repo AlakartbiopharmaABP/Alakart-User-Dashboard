@@ -39,21 +39,36 @@ declare global {
   }
 }
 
-function loadRazorpay(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (window.Razorpay) {
-      resolve();
-      return;
-    }
+let razorpayLoadPromise: Promise<void> | null = null;
 
+function loadRazorpay(): Promise<void> {
+  if (window.Razorpay) {
+    return Promise.resolve();
+  }
+  if (razorpayLoadPromise) {
+    return razorpayLoadPromise;
+  }
+
+  razorpayLoadPromise = new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
-    script.onload = () =>
-      window.Razorpay ? resolve() : reject(new Error("Razorpay unavailable"));
-    script.onerror = () => reject(new Error("Razorpay script failed to load"));
+    script.onload = () => {
+      if (window.Razorpay) {
+        resolve();
+      } else {
+        razorpayLoadPromise = null;
+        reject(new Error("Razorpay unavailable"));
+      }
+    };
+    script.onerror = () => {
+      razorpayLoadPromise = null;
+      reject(new Error("Razorpay script failed to load"));
+    };
     document.body.appendChild(script);
   });
+
+  return razorpayLoadPromise;
 }
 
 export async function openAppointmentCheckout(
@@ -118,7 +133,7 @@ export async function openAppointmentCheckout(
     });
 
     checkout.on("payment.failed", () => {
-      reject(new Error("Payment failed. Please try again."));
+      // Razorpay keeps the checkout modal open for retry; modal.ondismiss rejects if cancelled.
     });
 
     checkout.open();

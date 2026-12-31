@@ -18,13 +18,13 @@ export default function LanguagePicker() {
 
   async function selectLanguage(language: LanguageCode) {
     markLanguagePreferenceChanged();
-    await i18n.changeLanguage(language);
     try {
+      await i18n.changeLanguage(language);
       window.localStorage.setItem("user-language", language);
+      setIsOpen(false);
     } catch (error) {
       console.error("Unable to save the selected language:", error);
     }
-    setIsOpen(false);
   }
 
   return (

@@ -32,6 +32,9 @@ export async function getWeatherWellnessRule(
   temperatureC: number,
   dosha: Dosha,
 ): Promise<WeatherWellnessRule | null> {
+  if (!Number.isFinite(temperatureC)) {
+    throw new Error("A valid temperature is required to load wellness rules.");
+  }
   const temperatureForRules = Math.round(temperatureC);
   const { data, error } = await supabase
     .from("weather_wellness_rules")

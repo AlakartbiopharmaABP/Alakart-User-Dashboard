@@ -426,6 +426,7 @@ const Labs: React.FC = () => {
       setDetailsLoading(true);
       setError('');
       setMessage('');
+      setCategory('all');
 
       setSelectedLab(lab);
       setTests([]);
@@ -736,10 +737,10 @@ const Labs: React.FC = () => {
         collectionMethod === 'home_collection' &&
         !canUseHomeCollection
       ) {
-        setError(
-          'Home collection is not available for one or more selected tests.'
+        setCollectionMethod('lab_visit');
+        setMessage(
+          'Switched to Lab Visit because one or more selected tests do not support home collection.'
         );
-        return;
       }
 
       const rows = await getLabAvailability(
@@ -974,6 +975,7 @@ const Labs: React.FC = () => {
     setMessage('');
     setSearch('');
     setTestSearch('');
+    setCategory('all');
     setTypeFilter('all');
     setLocationFilter('all');
     setBookingStep('collection');

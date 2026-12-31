@@ -202,7 +202,16 @@ function requiredNumber(
   field: string,
   context: string,
 ): number {
-  const value = Number(record[field]);
+  const raw = record[field];
+  if (
+    raw === null ||
+    raw === undefined ||
+    typeof raw === "boolean" ||
+    (typeof raw === "string" && !raw.trim())
+  ) {
+    throw new Error(`Pharmacy ${context} has an invalid ${field}.`);
+  }
+  const value = Number(raw);
   if (!Number.isFinite(value)) {
     throw new Error(`Pharmacy ${context} has an invalid ${field}.`);
   }

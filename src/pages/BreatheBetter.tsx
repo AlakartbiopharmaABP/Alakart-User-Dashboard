@@ -255,7 +255,9 @@ export default function BreatheBetter() {
         const {
             data: { subscription },
         } = supabase.auth.onAuthStateChange((_event, session) => {
+            if (!mounted) return;
             setIsLoggedIn(Boolean(session?.user));
+            void loadExercises();
         });
 
         return () => {
@@ -311,7 +313,6 @@ export default function BreatheBetter() {
         const timer = window.setInterval(() => {
             setSecondsLeft((current) => {
                 if (current <= 1) {
-                    setSessionStarted(false);
                     return 0;
                 }
 
@@ -321,6 +322,12 @@ export default function BreatheBetter() {
 
         return () => window.clearInterval(timer);
     }, [selectedExercise, sessionStarted, sessionSaving]);
+
+    useEffect(() => {
+        if (secondsLeft === 0 && sessionStarted) {
+            setSessionStarted(false);
+        }
+    }, [secondsLeft, sessionStarted]);
 
 
     // Complete the exercise when the timer reaches zero.
@@ -366,6 +373,7 @@ export default function BreatheBetter() {
         );
         setSessionStarted(false);
         setSessionHasStarted(false);
+        setFinishClickCount(0);
         setSessionMessage("");
         setSessionMediaLoading(hasVideo);
         setSessionMediaError("");
@@ -379,6 +387,7 @@ export default function BreatheBetter() {
         setSessionMessage("");
         setShowInstructions(false);
         setSessionHasStarted(false);
+        setFinishClickCount(0);
         setSessionMediaLoading(false);
         setSessionMediaError("");
     }

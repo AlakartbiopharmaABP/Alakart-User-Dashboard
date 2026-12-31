@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { ExternalLink, MapPin, ShoppingBag, ShoppingCart } from "lucide-react";
 import BulkOrderRequest from "../components/BulkOrderRequest";
@@ -34,31 +34,7 @@ export default function ShopProductDetails() {
   const [loading, setLoading] = useState(!initialProduct);
   const [error, setError] = useState("");
   const [bulkOrderOpen, setBulkOrderOpen] = useState(false);
-
-  const loadProduct = useCallback(async () => {
-    if (!productId) {
-      setProduct(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-
-    try {
-      const products = await getShopProducts();
-      setProduct(products.find((item) => item.id === productId) ?? null);
-    } catch (err) {
-      console.error("Shop product detail loading error:", err);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load product details."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [productId]);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     if (initialProduct) {
@@ -68,8 +44,39 @@ export default function ShopProductDetails() {
       return;
     }
 
-    void loadProduct();
-  }, [initialProduct, loadProduct]);
+    if (!productId) {
+      setProduct(null);
+      setError("");
+      setLoading(false);
+      return;
+    }
+
+    let isCurrent = true;
+    setLoading(true);
+    setError("");
+
+    getShopProducts()
+      .then((products) => {
+        if (!isCurrent) return;
+        setProduct(products.find((item) => item.id === productId) ?? null);
+      })
+      .catch((err: unknown) => {
+        if (!isCurrent) return;
+        console.error("Shop product detail loading error:", err);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load product details."
+        );
+      })
+      .finally(() => {
+        if (isCurrent) setLoading(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [initialProduct, productId, retryCount]);
 
   return (
     <>
@@ -363,7 +370,7 @@ export default function ShopProductDetails() {
               <button
                 className="shop-detail-retry"
                 type="button"
-                onClick={() => void loadProduct()}
+                onClick={() => setRetryCount((count) => count + 1)}
               >
                 Try again
               </button>

@@ -272,7 +272,15 @@ export async function addMedicineReminder(
   time: string,
   frequency: "daily" | "weekly" | "custom"
 ) {
-  const [timeHour, timeMinute] = time.split(":").map(Number);
+  const timeMatch = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  if (!timeMatch) {
+    throw new Error("Please provide a valid reminder time in HH:MM format.");
+  }
+  const timeHour = Number(timeMatch[1]);
+  const timeMinute = Number(timeMatch[2]);
+  if (timeHour < 0 || timeHour > 23 || timeMinute < 0 || timeMinute > 59) {
+    throw new Error("Reminder time must be between 00:00 and 23:59.");
+  }
 
   const { data, error } = await supabase
     .from("medicine_reminders")

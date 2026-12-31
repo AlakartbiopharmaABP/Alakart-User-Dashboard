@@ -980,16 +980,12 @@ export default function HospitalUser() {
     }
 
     if (selectedHospital?.id === hospital.id) {
-      setSelectedDoctor(null);
       setSelectedDepartment(
         routePage === "doctors"
           ? departments.find((department) => department.id === routeDepartmentId) || null
           : null,
       );
       setShowDepartments(routePage === "departments");
-      setShowBooking(false);
-      setShowAppointments(false);
-      setSelectedAppointment(null);
       return;
     }
 
@@ -1354,11 +1350,12 @@ export default function HospitalUser() {
     if (!patientDetails.gender) errors.gender = "Select a gender.";
     if (!patientDetails.reason.trim()) errors.reason = "Enter a reason for the visit.";
     const mobileDigits = patientDetails.mobile.replace(/\D/g, "");
-    if (
-      patientDetails.mobile.trim() &&
-      (!/^[+\d\s()-]+$/.test(patientDetails.mobile) ||
-        mobileDigits.length < 7 ||
-        mobileDigits.length > 15)
+    if (!patientDetails.mobile.trim()) {
+      errors.mobile = "Enter a mobile number.";
+    } else if (
+      !/^[+\d\s()-]+$/.test(patientDetails.mobile) ||
+      mobileDigits.length < 7 ||
+      mobileDigits.length > 15
     ) {
       errors.mobile = "Enter a valid mobile number.";
     }

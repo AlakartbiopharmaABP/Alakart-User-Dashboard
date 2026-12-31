@@ -32,6 +32,7 @@ type AuthContextValue = {
   isAuthenticated: boolean;
   isLoading: boolean;
   isPasswordRecovery: boolean;
+  markPasswordRecovery: () => void;
   doshaAssessmentStatus: DoshaAssessmentStatus;
   doshaAssessmentError: string;
   retryDoshaAssessmentStatus: () => void;
@@ -198,6 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(session?.user),
       isLoading,
       isPasswordRecovery,
+      markPasswordRecovery: () => setIsPasswordRecovery(true),
       doshaAssessmentStatus,
       doshaAssessmentError:
         doshaAssessmentState.userId === currentUserId

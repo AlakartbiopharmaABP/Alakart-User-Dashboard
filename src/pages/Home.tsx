@@ -403,6 +403,16 @@ export default function Home() {
         };
 
         void getLoggedInUser();
+
+        const {
+            data: { subscription },
+        } = supabase.auth.onAuthStateChange((_event, session) => {
+            setUserId(session?.user?.id ?? null);
+        });
+
+        return () => {
+            subscription.unsubscribe();
+        };
     }, []);
 
 
@@ -608,6 +618,7 @@ export default function Home() {
         }
 
         setProfile(null);
+        setUserId(null);
         setEmail("");
         setPassword("");
         setLoginError("");
